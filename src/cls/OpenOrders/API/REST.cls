@@ -14,6 +14,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/lots/next/:item" Method="GET" Call="NextLot"/>
   <Route Url="/humidity" Method="GET" Call="Humidity"/>
   <Route Url="/humidity/refresh" Method="POST" Call="RefreshHumidity"/>
+  <Route Url="/po-review" Method="GET" Call="POReview"/>
 </Routes>
 }
 
@@ -57,6 +58,18 @@ ClassMethod RefreshHumidity() As %Status
     $$$ThrowOnError(##class(Ens.Director).CreateBusinessService("OpenOrders.Weather.PollService", .service))
     $$$ThrowOnError(service.ProcessInput(##class(Ens.StringContainer).%New()))
     return ..Reply(202, {"status": "refresh started", "check": "/api/openorders/v1/humidity"})
+}
+
+/// GET /po-review?decision=Stop&amp;supplier=SUP-0002
+/// The purchase order review: per part projection to 31 January and the decision for every open
+/// purchase order line (Keep, Reduce, Stop, Switch or Ask), with the reason.
+ClassMethod POReview() As %Status
+{
+    set decision = $get(%request.Data("decision", 1)), supplier = $get(%request.Data("supplier", 1))
+    if (decision '= "") && ($listfind($listbuild("Keep", "Reduce", "Stop", "Switch", "Ask"), decision) = 0) {
+        return ..Reply(400, {"error": "decision must be Keep, Reduce, Stop, Switch or Ask"})
+    }
+    return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Report).Build(decision, supplier)))
 }
 
 ClassMethod Reply(status As %Integer, body As %DynamicObject) As %Status

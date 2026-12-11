@@ -13,6 +13,8 @@ ClassMethod Run(root As %String = "/opt/openorders") As %Status
         $$$ThrowOnError(##class(OpenOrders.Setup.DataFixes).Apply(dataset))
         $$$ThrowOnError(##class(OpenOrders.Setup.DataCheck).Run(dataset))
         $$$ThrowOnError(##class(OpenOrders.Setup.OwnData).Load(##class(%File).NormalizeDirectory(root_"/data")))
+        write !, "Projection: ", ##class(OpenOrders.Buying.Projection).Run()
+        write !, "PO review: ", ##class(OpenOrders.Buying.Review).Run(), !
         $$$ThrowOnError(##class(OpenOrders.Setup.Analytics).Run(root))
         $$$ThrowOnError(##class(OpenOrders.Setup.Dashboards).Run(root))
         $$$ThrowOnError(##class(OpenOrders.Setup.WebApps).Run())

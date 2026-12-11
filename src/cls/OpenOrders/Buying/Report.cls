@@ -1,0 +1,86 @@
+/// The purchase order review as one JSON document: totals, the projection of every part, and the
+/// decision for every open purchase order line, grouped the way a buyer works through them.
+Class OpenOrders.Buying.Report
+{
+
+ClassMethod Build(decision As %String = "", supplier As %String = "") As %String [ Language = python ]
+{
+    import iris, json
+    from datetime import date, timedelta
+
+    lookup = iris.cls("OpenOrders.Util.Lookup")
+
+    def iso(v):
+        if v in (None, ""):
+            return None
+        text = str(v)
+        return (date(1840, 12, 31) + timedelta(days=int(text))).isoformat() if text.isdigit() else text[:10]
+
+    num = lambda v: float(v) if v not in (None, "") else None
+    summary = json.loads(iris.gref("^OpenOrders.Review")["summary"] or "{}")
+
+    parts = []
+    for row in iris.sql.exec(
+            "SELECT %EXACT(productId), lowerThreshold, upperThreshold, onHand, usableToday, needed, inboundInTransit, "
+            "inboundOnOrder, firstShort, shortUnits, endStock, unusedInbound, wasteUnits, unitCost "
+            "FROM OpenOrders_Data.PartPlan ORDER BY productId"):
+        (p, lo, hi, on_hand, usable, needed, transit, on_order, first, short, end, unused, waste, unit) = row
+        weeks = [{"weekStart": iso(w), "needed": num(n), "receipts": num(r), "shortUnits": num(s), "endStock": num(e)}
+                 for w, n, r, s, e in iris.sql.exec(
+                     "SELECT weekStart, needed, receipts, shortUnits, endStock FROM OpenOrders_Data.PlanWeek "
+                     "WHERE productId = ? ORDER BY weekStart", p)]
+        parts.append({
+            "productId": p, "name": lookup.ProductName(p), "lowerThreshold": num(lo), "upperThreshold": num(hi),
+            "onHand": num(on_hand), "usableToday": num(usable), "needed": num(needed),
+            "inboundInTransit": num(transit), "inboundOnOrder": num(on_order),
+            "inboundVsNeed": round((num(transit) + num(on_order)) / num(needed), 1) if num(needed) else None,
+            "firstShort": iso(first), "shortUnits": num(short), "endStock": num(end),
+            "unusedInbound": num(unused), "wasteUnits": num(waste), "unitCost": num(unit), "weeks": weeks,
+        })
+
+    sql = ("SELECT %EXACT(purchaseOrderLineId), %EXACT(purchaseOrderId), %EXACT(supplierId), %EXACT(productId), "
+           "orderStatus, requestShipDate, requestedDelivery, openQty, usedQty, firstUsed, unitCost, openValue, "
+           "unneededValue, changeable, decision, keepQty, switchProductId, switchQty, reason "
+           "FROM OpenOrders_Data.POLineReview WHERE 1 = 1")
+    args = []
+    if decision:
+        sql += " AND decision = ?"
+        args.append(decision)
+    if supplier:
+        sql += " AND supplierId = ?"
+        args.append(supplier)
+    sql += " ORDER BY requestedDelivery, purchaseOrderId, purchaseOrderLineId"
+    lines = []
+    for row in iris.sql.exec(sql, *args):
+        (uid, po, sup, p, status, ship_by, wanted, open_qty, used, first, unit, open_value, unneeded,
+         changeable, dec, keep, switch_to, switch_qty, reason) = row
+        lines.append({
+            "purchaseOrderLineId": uid, "purchaseOrderId": po, "supplierId": sup, "supplier": lookup.SupplierName(sup),
+            "productId": p, "name": lookup.ProductName(p), "orderStatus": status,
+            "requestShipDate": iso(ship_by), "requestedDelivery": iso(wanted),
+            "openQty": num(open_qty), "usedQty": num(used), "firstUsed": iso(first), "unitCost": num(unit),
+            "openValue": num(open_value), "unneededValue": num(unneeded), "changeable": bool(changeable),
+            "decision": dec, "keepQty": num(keep), "switchProductId": switch_to or None,
+            "switchName": lookup.ProductName(switch_to) if switch_to else None,
+            "switchQty": num(switch_qty), "reason": reason,
+        })
+
+    by_supplier = {}
+    for l in lines:
+        s = by_supplier.setdefault(l["supplierId"], {"supplierId": l["supplierId"], "supplier": l["supplier"],
+                                                     "lines": 0, "openValue": 0.0, "unneededValue": 0.0, "decisions": {}})
+        s["lines"] += 1
+        s["openValue"] = round(s["openValue"] + (l["openValue"] or 0), 2)
+        s["unneededValue"] = round(s["unneededValue"] + (l["unneededValue"] or 0), 2)
+        s["decisions"][l["decision"]] = s["decisions"].get(l["decision"], 0) + 1
+
+    return json.dumps({
+        "asOf": iris.cls("OpenOrders.Util.Dates")._GetParameter("ASOF"),
+        "horizon": iris.cls("OpenOrders.Buying.Projection")._GetParameter("HORIZON"),
+        "summary": summary, "parts": parts,
+        "suppliers": sorted(by_supplier.values(), key=lambda s: -s["unneededValue"]),
+        "lines": lines,
+    })
+}
+
+}
