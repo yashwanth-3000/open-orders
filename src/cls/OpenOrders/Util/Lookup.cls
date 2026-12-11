@@ -12,6 +12,27 @@ ClassMethod SupplierName(id As %String) As %String
     return name
 }
 
+ClassMethod CustomerName(id As %String) As %String
+{
+    if id = "" return ""
+    if $data(^||OpenOrders.Customer(id), name) return name
+    &sql(SELECT name INTO :name FROM SC_Data.Customer WHERE uid = :id)
+    set name = $select(SQLCODE = 0: name, 1: id)
+    set ^||OpenOrders.Customer(id) = name
+    return name
+}
+
+/// The day a sales order was placed, for the lines of that order.
+ClassMethod OrderPlaced(orderId As %String) As %String
+{
+    if orderId = "" return ""
+    if $data(^||OpenOrders.OrderPlaced(orderId), placed) return placed
+    &sql(SELECT orderPlacedDate INTO :placed FROM SC_Data.SalesOrder WHERE uid = :orderId)
+    set placed = $select(SQLCODE = 0: placed, 1: "")
+    set ^||OpenOrders.OrderPlaced(orderId) = placed
+    return placed
+}
+
 ClassMethod ProductName(id As %String) As %String
 {
     if id = "" return ""
