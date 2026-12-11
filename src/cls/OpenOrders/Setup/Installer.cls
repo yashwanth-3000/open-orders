@@ -12,8 +12,10 @@ ClassMethod Run(root As %String = "/opt/openorders") As %Status
         $$$ThrowOnError(..LoadContestData(dataset))
         $$$ThrowOnError(##class(OpenOrders.Setup.DataFixes).Apply(dataset))
         $$$ThrowOnError(##class(OpenOrders.Setup.DataCheck).Run(dataset))
+        $$$ThrowOnError(##class(OpenOrders.Setup.OwnData).Load(##class(%File).NormalizeDirectory(root_"/data")))
         $$$ThrowOnError(##class(OpenOrders.Setup.Analytics).Run(root))
         $$$ThrowOnError(##class(OpenOrders.Setup.WebApps).Run())
+        $$$ThrowOnError(##class(OpenOrders.Setup.Production).Run())
     } catch ex {
         set sc = ex.AsStatus()
     }

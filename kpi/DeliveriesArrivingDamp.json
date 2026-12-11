@@ -1,0 +1,20 @@
+{
+  "name": "DeliveriesArrivingDamp",
+  "label": "Deliveries due on a damp dock",
+  "description": "In-transit deliveries in the next 4 days that would wait on the dock above the humidity limit of a part they carry",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 3,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "OpenOrdersInboundHumidity",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": ["[riskState].[H1].[state].&[DampDock]"],
+    "baseConditions": [],
+    "kpiDimensions": [{"name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]"}]
+  }
+}

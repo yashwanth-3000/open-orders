@@ -5,7 +5,7 @@ Class OpenOrders.Setup.Analytics
 {
 
 /// Cubes in build order.
-Parameter CUBES = "OpenOrdersSupplierDelivery";
+Parameter CUBES = "OpenOrdersSupplierDelivery,OpenOrdersInboundHumidity";
 
 ClassMethod Run(root As %String) As %Status
 {

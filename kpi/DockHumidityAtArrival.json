@@ -1,0 +1,20 @@
+{
+  "name": "DockHumidityAtArrival",
+  "label": "Dock humidity when deliveries arrive",
+  "description": "Highest dock humidity expected while each supplier's in-transit deliveries wait to be put away",
+  "type": "DeepSee",
+  "baseObject": "Supplier",
+  "status": "Active",
+  "watchingThreshold": 60,
+  "warningThreshold": 70,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "OpenOrdersInboundHumidity",
+    "kpiMeasure": "peakHumidity",
+    "valueType": "raw",
+    "kpiConditions": [],
+    "baseConditions": [],
+    "kpiDimensions": [{"name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]"}]
+  }
+}

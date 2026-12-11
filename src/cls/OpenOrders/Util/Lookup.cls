@@ -12,6 +12,16 @@ ClassMethod SupplierName(id As %String) As %String
     return name
 }
 
+ClassMethod ProductName(id As %String) As %String
+{
+    if id = "" return ""
+    if $data(^||OpenOrders.Product(id), name) return name
+    &sql(SELECT name INTO :name FROM SC_Data.Product WHERE uid = :id)
+    set name = $select(SQLCODE = 0: name, 1: id)
+    set ^||OpenOrders.Product(id) = name
+    return name
+}
+
 /// How much notice the supplier had: whole days from the day the purchase order was placed to the
 /// day delivery was requested, grouped as "1-3 days", "4-7 days" or "8+ days".
 /// Every supply shipment carries lines from exactly one purchase order.
