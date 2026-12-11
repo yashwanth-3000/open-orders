@@ -1,0 +1,26 @@
+{
+  "name": "InboundNotNeeded",
+  "label": "Inbound value not needed by 31 Jan",
+  "description": "Value (purchase cost) still to come on open purchase orders that the projection never uses before 31 January",
+  "type": "DeepSee",
+  "baseObject": "PurchaseOrder",
+  "status": "Active",
+  "watchingThreshold": 50000,
+  "warningThreshold": 150000,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "OpenOrdersPOReview",
+    "kpiMeasure": "unneededValue",
+    "valueType": "raw",
+    "kpiConditions": [],
+    "baseConditions": [],
+    "kpiDimensions": [
+      {
+        "name": "supplier",
+        "label": "Supplier",
+        "cubeDimension": "[supplier].[H1].[name]"
+      }
+    ]
+  }
+}
