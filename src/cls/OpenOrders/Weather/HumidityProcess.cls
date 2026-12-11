@@ -17,9 +17,10 @@ Method OnRequest(request As OpenOrders.Weather.RefreshRequest, Output response A
     $$$ThrowOnError(..SendRequestSync(..Operation, fetch, .forecast))
 
     set stored = ##class(OpenOrders.Weather.Ingest).Store(request.locationId, forecast.source, forecast.forecast.Read(10000000))
-    set checked = ##class(OpenOrders.Humidity.Dock).Recompute(request.locationId)
+    set from = ##class(OpenOrders.Weather.Ingest).ForecastFrom()
+    set checked = ##class(OpenOrders.Humidity.Dock).Recompute(request.locationId, from)
     $$$ThrowOnError(##class(%DeepSee.Utils).%BuildCube("OpenOrdersInboundHumidity", 0, 0))
-    set result = ##class(OpenOrders.Humidity.Dock).Evaluate(request.locationId, ##class(OpenOrders.Weather.Ingest).ForecastFrom())
+    set result = ##class(OpenOrders.Humidity.Dock).Evaluate(request.locationId, from)
     $$$LOGINFO("Stored "_stored_" weather hours, checked "_checked_" deliveries; issues: "_result)
     return $$$OK
 }

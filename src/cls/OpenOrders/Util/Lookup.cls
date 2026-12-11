@@ -1,6 +1,15 @@
-/// Small cached lookups used while cubes are built.
+/// Small cached lookups used while cubes are built. The caches live for the process, so
+/// Clear() is called before every build.
 Class OpenOrders.Util.Lookup
 {
+
+/// Forgets every cached name and order state, so a rebuild sees the current data.
+ClassMethod Clear()
+{
+    kill ^||OpenOrders.Supplier, ^||OpenOrders.Customer, ^||OpenOrders.Product, ^||OpenOrders.OrderPlaced
+    kill ^||OpenOrders.OpenOrders
+}
+
 
 ClassMethod SupplierName(id As %String) As %String
 {

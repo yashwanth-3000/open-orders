@@ -1,8 +1,9 @@
 """Checks the dock humidity feature end to end against an answer worked out independently from the
 recorded weather (weather-replay/), our own data files (data/) and the supply shipment CSV files.
 
-It checks GET /api/openorders/v1/humidity, the SCO Issues raised for deliveries at risk, the two
-KPIs, and that another refresh updates the same Issues instead of adding new ones.
+It checks GET /api/openorders/v1/humidity, the SCO Issues raised for deliveries at risk, the KPI,
+that a refresh really runs (the weather is received again) and that it updates the same Issues
+instead of adding new ones.
 
 Usage: python3 tests/check_dock_humidity.py <dataset dir> [base url]
 """
@@ -117,9 +118,19 @@ status, values = call("GET", "/api/SC/scbi/v1/kpi/values/DeliveriesArrivingDamp?
 check("KPI DeliveriesArrivingDamp by supplier",
       {v["label"]: v["value"] for v in values["values"] if v["value"]}, dict(per_supplier))
 
+status, _ = call("GET", "/api/openorders/v1/humidity?location=NOWHERE")
+check("unknown location returns 404", status, 404)
+
+received = report["receivedAt"]
 status, _ = call("POST", "/api/openorders/v1/humidity/refresh")
 check("POST /humidity/refresh status", status, 202)
-time.sleep(10)
+for _ in range(30):
+    time.sleep(1)
+    status, again = call("GET", "/api/openorders/v1/humidity")
+    if again["receivedAt"] != received:
+        break
+check("refresh received the weather again", again["receivedAt"] != received, True)
+time.sleep(2)
 status, issues = call("GET", "/api/SC/scdata/v1/issues")
 check("no duplicate issues after refresh", sorted(i["uid"] for i in issues if i["uid"].startswith(PREFIX)), at_risk)
 

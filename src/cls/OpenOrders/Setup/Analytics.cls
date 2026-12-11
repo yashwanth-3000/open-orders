@@ -10,6 +10,7 @@ Parameter CUBES = "OpenOrdersSupplierDelivery,OpenOrdersInboundHumidity,OpenOrde
 ClassMethod Run(root As %String) As %Status
 {
     try {
+        do ##class(OpenOrders.Util.Lookup).Clear()
         for i = 1:1:$length(..#CUBES, ",") {
             set cube = $piece(..#CUBES, ",", i)
             $$$ThrowOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))

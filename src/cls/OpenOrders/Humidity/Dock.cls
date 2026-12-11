@@ -27,12 +27,17 @@ ClassMethod RelativeHumidity(dewPointC As %Numeric, tempC As %Numeric) As %Integ
     return int(round(min(100.0, 100.0 * es(float(dewPointC)) / es(float(tempC)))))
 }
 
-/// Rebuilds DockHour and ArrivalRisk for one location from its stored weather hours.
-/// Returns the number of in-transit deliveries checked.
-ClassMethod Recompute(locationId As %String) As %Integer [ Language = python ]
+/// Rebuilds DockHour and ArrivalRisk for one location for the forecast window that starts at
+/// <var>fromHour</var>: deliveries due in the next HORIZON hours, and the dock hours they and the
+/// safe-time search need. Older weather is left out, so the cube and KPIs describe the same window
+/// as the API. Returns the number of in-transit deliveries checked.
+ClassMethod Recompute(locationId As %String, fromHour As %String) As %Integer [ Language = python ]
 {
     import iris
     from datetime import datetime, timedelta
+
+    start = datetime.fromisoformat(fromHour[:16])
+    end = start + timedelta(hours=int(iris.cls("OpenOrders.Humidity.Dock")._GetParameter("HORIZON")))
 
     dock = next(iter(iris.sql.exec(
         "SELECT dockTempC, hoursOnDock FROM OpenOrders_Data.ReceivingDock WHERE locationId = ?", locationId)), None)
@@ -47,8 +52,9 @@ ClassMethod Recompute(locationId As %String) As %Integer [ Language = python ]
 
     hours = {}
     for hour, dew in iris.sql.exec(
-            "SELECT forecastHour, dewPointC FROM OpenOrders_Data.WeatherHour WHERE locationId = ? ORDER BY forecastHour",
-            locationId):
+            "SELECT forecastHour, dewPointC FROM OpenOrders_Data.WeatherHour "
+            "WHERE locationId = ? AND forecastHour >= ? ORDER BY forecastHour",
+            locationId, start.strftime("%Y-%m-%d %H:%M:%S")):
         if dew is None:
             continue
         h = datetime.fromisoformat(str(hour)[:19])
@@ -72,9 +78,11 @@ ClassMethod Recompute(locationId As %String) As %Integer [ Language = python ]
         locationId))
     for uid, supplier, eta in shipments:
         arrive = datetime.fromisoformat(str(eta)[:13] + ":00:00")
+        if not start <= arrive < end:
+            continue                      # due outside the window (or ETA already passed)
         during = window(arrive)
         if during is None:
-            continue                      # ETA outside the stored forecast (or already passed)
+            continue                      # the forecast ends before the delivery is put away
         load = {}
         for product, qty in iris.sql.exec(
                 "SELECT productId, quantityShipped FROM SC_Data.SupplyShipmentLine WHERE supplyShipmentId = ?", uid):
@@ -122,7 +130,7 @@ ClassMethod Evaluate(locationId As %String, fromHour As %String) As %String [ La
     start = datetime.fromisoformat(fromHour[:16])
     end = start + timedelta(hours=int(cls._GetParameter("HORIZON")))
     AUTO_CLOSE_NOTE = "No longer at risk:"
-    summary = {"raised": [], "updated": [], "reopened": [], "closed": [], "checked": 0}
+    summary = {"raised": [], "updated": [], "reopened": [], "closed": [], "kept closed": [], "checked": 0}
 
     wanted = {}
     for uid, supplier, eta, peak, lowest, n, safe in iris.sql.exec(
@@ -149,31 +157,39 @@ ClassMethod Evaluate(locationId As %String, fromHour As %String) As %String [ La
             "urgency": 1 if hours_away < 24 else 2 if hours_away < 48 else 3,
         }
 
-    existing, auto_closed = {}, set()
-    for uid, status, note in iris.sql.exec(
-            "SELECT uid, status, resolutionNote FROM SC_Data.Issue WHERE uid %STARTSWITH ?", prefix):
-        existing[uid] = status
-        if status == "closed" and (note or "").startswith(AUTO_CLOSE_NOTE):
-            auto_closed.add(uid)
+    def call(method, api, path, body):
+        resp = json.loads(sco.CallJSON(method, api, path, json.dumps(body)))
+        if int(resp["status"]) not in (200, 201):
+            raise RuntimeError(f"SCO refused {method} {path}: {resp}")
+
+    existing = {}
+    for uid, status, note, desc, sev, urg in iris.sql.exec(
+            "SELECT %EXACT(uid), status, resolutionNote, description, severity, urgency FROM SC_Data.Issue "
+            "WHERE uid %STARTSWITH ?", prefix):
+        existing[uid] = {"status": status, "auto": status == "closed" and (note or "").startswith(AUTO_CLOSE_NOTE),
+                         "description": desc, "severity": int(sev or 0), "urgency": int(urg or 0)}
 
     for uid, issue in wanted.items():
-        if uid not in existing:
-            resp = json.loads(sco.CallJSON("POST", "scdata", "/issues", json.dumps(issue)))
-            if int(resp["status"]) not in (200, 201):
-                raise RuntimeError(f"SCO refused issue {uid}: {resp}")
+        e = existing.get(uid)
+        if e is None:
+            call("POST", "scdata", "/issues", issue)
             summary["raised"].append(uid)
-        elif existing[uid] != "closed" or uid in auto_closed:
-            resp = json.loads(sco.CallJSON("PUT", "scdata", f"/issues/{uid}", json.dumps(issue)))
-            if int(resp["status"]) not in (200, 201):
-                raise RuntimeError(f"SCO refused update of {uid}: {resp}")
-            summary["reopened" if existing[uid] == "closed" else "updated"].append(uid)
+        elif e["status"] == "closed":
+            if e["auto"]:
+                call("PUT", "scdata", f"/issues/{uid}", issue)
+                summary["reopened"].append(uid)
+            else:
+                summary["kept closed"].append(uid)     # a person closed it: their decision wins
+        elif (e["description"], e["severity"], e["urgency"]) != (issue["description"], issue["severity"], issue["urgency"]):
+            # Only when something changed, and without touching a status a person may have set.
+            call("PUT", "scdata", f"/issues/{uid}", {**issue, "status": e["status"]})
+            summary["updated"].append(uid)
 
-    for uid, status in existing.items():
-        if uid not in wanted and status != "closed":
-            body = json.dumps({"comment": AUTO_CLOSE_NOTE + " the latest forecast keeps the dock within the limits of this delivery, or it has arrived."})
-            resp = json.loads(sco.CallJSON("POST", "scbi", f"/closeissue/{uid}", body))
-            if int(resp["status"]) == 200:
-                summary["closed"].append(uid)
+    for uid, e in existing.items():
+        if uid not in wanted and e["status"] != "closed":
+            call("POST", "scbi", f"/closeissue/{uid}", {"comment": AUTO_CLOSE_NOTE +
+                 " the latest forecast keeps the dock within the limits of this delivery, or it has arrived."})
+            summary["closed"].append(uid)
     return json.dumps(summary)
 }
 

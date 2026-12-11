@@ -22,11 +22,12 @@ ClassMethod Build(locationId As %String = "LOC-WARE-001") As %String [ Language 
     source = next(iter(iris.sql.exec(
         "SELECT TOP 1 source, receivedAt FROM OpenOrders_Data.WeatherHour WHERE locationId = ? ORDER BY receivedAt DESC",
         locationId)), (None, None))
-    weather = {str(h)[:16]: (float(t), float(d), int(rh or 0)) for h, t, d, rh in iris.sql.exec(
+    num = lambda v, kind=float: kind(float(v)) if v is not None else None
+    weather = {str(h)[:16]: (num(t), num(d), num(rh, int)) for h, t, d, rh in iris.sql.exec(
         "SELECT forecastHour, tempC, dewPointC, outdoorHumidity FROM OpenOrders_Data.WeatherHour "
         "WHERE locationId = ? AND forecastHour >= ? AND forecastHour < ?", locationId, s, e)}
-    hourly = [{"hour": str(h)[:16], "dock": int(rh), "outdoor": weather.get(str(h)[:16], (0, 0, 0))[2],
-               "dewPointC": weather.get(str(h)[:16], (0, 0, 0))[1]}
+    hourly = [{"hour": str(h)[:16], "dock": int(rh), "outdoor": weather.get(str(h)[:16], (None, None, None))[2],
+               "dewPointC": weather.get(str(h)[:16], (None, None, None))[1]}
               for h, rh in iris.sql.exec(
                   "SELECT forecastHour, humidity FROM OpenOrders_Data.DockHour "
                   "WHERE locationId = ? AND forecastHour >= ? AND forecastHour < ? ORDER BY forecastHour",
