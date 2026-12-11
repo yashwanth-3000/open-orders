@@ -13,6 +13,7 @@ ClassMethod Run(root As %String = "/opt/openorders") As %Status
         $$$ThrowOnError(##class(OpenOrders.Setup.DataFixes).Apply(dataset))
         $$$ThrowOnError(##class(OpenOrders.Setup.DataCheck).Run(dataset))
         $$$ThrowOnError(##class(OpenOrders.Setup.Analytics).Run(root))
+        $$$ThrowOnError(##class(OpenOrders.Setup.WebApps).Run())
     } catch ex {
         set sc = ex.AsStatus()
     }
