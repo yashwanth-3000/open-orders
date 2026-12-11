@@ -1,0 +1,35 @@
+{
+  "name": "SupplierOnTimeDelivery",
+  "label": "Supplier on-time delivery",
+  "description": "Share of delivered supply shipments that arrived on or before the requested day; expand by notice to see how lead time changes it",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 90,
+  "warningThreshold": 75,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "OpenOrdersSupplierDelivery",
+    "kpiMeasure": "%COUNT",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "[deliveryOutcome].[H1].[outcome].&[OnTime]"
+    ],
+    "baseConditions": [
+      "[shipmentState].[H1].[state].&[Delivered]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "supplier",
+        "label": "Supplier",
+        "cubeDimension": "[supplier].[H1].[name]"
+      },
+      {
+        "name": "notice",
+        "label": "Notice given",
+        "cubeDimension": "[notice].[H1].[window]"
+      }
+    ]
+  }
+}
