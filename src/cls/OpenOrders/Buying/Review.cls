@@ -12,7 +12,12 @@
 /// </ul>
 ///
 /// Shortages are covered week by week, earliest first, from lines that would be stopped and that
-/// arrive by the first short day of that week.
+/// arrive by the first short day of that week. A switch gives the supplier notice from today to
+/// the line's requested delivery date; lines that arrive in time even if their supplier is as late
+/// as it has ever been with that much notice (OpenOrders.Buying.Notice) are used first.
+///
+/// For every shortage week the review also works out the last day a new order could still be
+/// placed with each supplier, in case a switch falls through (OpenOrders_Data.OrderBy).
 Class OpenOrders.Buying.Review
 {
 
@@ -32,6 +37,18 @@ ClassMethod Run() As %String [ Language = python ]
         text = str(v)
         return date(1840, 12, 31) + timedelta(days=int(text)) if text.isdigit() else date.fromisoformat(text[:10])
     cost = {p: float(c) for p, c in q("SELECT %EXACT(productId), unitCost FROM OpenOrders_Data.PartPlan")}
+    today = date.fromisoformat(iris.cls("OpenOrders.Util.Dates")._GetParameter("ASOF"))
+    notice = iris.cls("OpenOrders.Buying.Notice")
+    rule = json.loads(notice.Rule())
+    cap, least = rule["cap"], rule["minShipments"]
+
+    def worst_late(supplier, days):
+        """Most days the supplier was late with this much notice; its worst ever if that notice is too thin."""
+        seen = rule["suppliers"].get(supplier, {"byNotice": {}})["byNotice"]
+        g = seen.get(str(min(cap, days)))
+        if g and g["shipments"] >= least:
+            return g["worstDaysLate"]
+        return max((x["worstDaysLate"] for x in seen.values()), default=0)
 
     lines = {}
     for (uid, po, supplier, part, status, open_qty, used, first_used, changeable, ship_by, wanted) in q(
@@ -79,12 +96,17 @@ ClassMethod Run() As %String [ Language = python ]
             tranches.append({"part": part, "neededBy": needed_by, "units": math.ceil(float(short) - 1e-9)})
     tranches.sort(key=lambda t: (t["neededBy"], t["part"]))
 
-    pool = sorted((uid for uid, l in lines.items() if l["decision"] == "Stop"),
-                  key=lambda uid: (lines[uid]["wanted"], uid))
+    pool = [uid for uid, l in lines.items() if l["decision"] == "Stop"]
+    for uid in pool:
+        l = lines[uid]
+        l["notice"] = (l["wanted"] - today).days
+        l["worstLate"] = worst_late(l["supplier"], l["notice"])
+        l["worstArrival"] = l["wanted"] + timedelta(days=l["worstLate"])
     for t in tranches:
         target, left = t["part"], t["units"]
         t["covered"] = 0
-        for uid in pool:
+        t["atRisk"] = 0
+        for uid in sorted(pool, key=lambda u: (lines[u]["worstArrival"] > t["neededBy"], lines[u]["wanted"], u)):
             if left <= 0:
                 break
             l = lines[uid]
@@ -95,9 +117,19 @@ ClassMethod Run() As %String [ Language = python ]
             if take <= 0:
                 continue
             l.update(decision="Switch", switchProductId=target, switchQty=take)
+            who, days, late = lookup.SupplierName(l["supplier"]), l["notice"], l["worstLate"]
             l["reason"] = (f"Order {units(take)} {lookup.ProductName(target)} on this line instead of "
                            f"{units(l['open'])} {lookup.ProductName(l['part'])}, which are not used by 31 Jan. "
-                           f"It arrives by {l['wanted']:%d %b}, in time for the shortage from {t['neededBy']:%d %b}.")
+                           f"Due {l['wanted']:%d %b}, for the shortage from {t['neededBy']:%d %b}. ")
+            if l["worstArrival"] > t["neededBy"]:
+                t["atRisk"] += take
+                l["reason"] += (f"With {days} days' notice {who} has been up to {late} days late, which would miss it: "
+                                f"confirm the date with them.")
+            elif late:
+                l["reason"] += (f"Even {late} days late, the worst {who} has been with {days} days' notice, "
+                                f"it is in time.")
+            else:
+                l["reason"] += f"{who} has never been late with {days} days' notice."
             left -= take
             t["covered"] += take
         t["uncovered"] = left
@@ -109,22 +141,34 @@ ClassMethod Run() As %String [ Language = python ]
         if "switchProductId" in l:
             sets["switchProductId"] = l["switchProductId"]
             sets["switchQty"] = l["switchQty"]
-        iris.sql.exec("UPDATE OpenOrders_Data.POLineReview SET keepQty = NULL, switchProductId = NULL, switchQty = NULL "
-                      "WHERE purchaseOrderLineId = ?", uid)
-        iris.sql.exec(f"UPDATE OpenOrders_Data.POLineReview SET {', '.join(k + ' = ?' for k in sets)} "
-                      f"WHERE purchaseOrderLineId = ?", *sets.values(), uid)
+            sets["noticeDays"] = l["notice"]
+        iris.sql.exec("UPDATE OpenOrders_Data.POLineReview SET keepQty = NULL, switchProductId = NULL, switchQty = NULL, "
+                      "noticeDays = NULL, worstArrival = NULL WHERE purchaseOrderLineId = ?", uid)
+        marks = [k + " = ?" for k in sets]
+        args = list(sets.values())
+        if "switchProductId" in l:
+            marks.append("worstArrival = TO_DATE(?, 'YYYY-MM-DD')")
+            args.append(l["worstArrival"].isoformat())
+        iris.sql.exec(f"UPDATE OpenOrders_Data.POLineReview SET {', '.join(marks)} WHERE purchaseOrderLineId = ?",
+                      *args, uid)
 
     counts = defaultdict(int)
     value = defaultdict(float)
     for l in lines.values():
         counts[l["decision"]] += 1
         value[l["decision"]] += l["open"] * cost[l["part"]]
+    shortages = [{**t, "neededBy": t["neededBy"].isoformat()} for t in tranches]
+    order_by = json.loads(notice.OrderBy(json.dumps([{k: t[k] for k in ("part", "neededBy", "units")}
+                                                      for t in shortages])))
     summary = json.dumps({
         "decisions": dict(counts),
         "valueByDecision": {k: round(v, 2) for k, v in value.items()},
         "stopValue": round(value["Stop"], 2),
-        "shortages": [{**t, "neededBy": t["neededBy"].isoformat()} for t in tranches],
+        "shortages": shortages,
         "uncoveredUnits": sum(t["uncovered"] for t in tranches),
+        "atRiskUnits": sum(t["atRisk"] for t in tranches),
+        "noticeNeeded": {k: v["needs"] for k, v in sorted(rule["suppliers"].items())},
+        "orderBy": order_by,
     })
     iris.gref("^OpenOrders.Review")["summary"] = summary
     return summary

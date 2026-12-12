@@ -3,6 +3,46 @@
 Class OpenOrders.Buying.Report
 {
 
+/// Each supplier's notice history and the notice it needs, and for every shortage week the last day
+/// to place a new order with each supplier.
+ClassMethod Suppliers() As %String [ Language = python ]
+{
+    import iris, json
+    from collections import defaultdict
+    from datetime import date, timedelta
+
+    lookup = iris.cls("OpenOrders.Util.Lookup")
+    rule = json.loads(iris.cls("OpenOrders.Buying.Notice").Rule())
+
+    def iso(v):
+        text = str(v)
+        return (date(1840, 12, 31) + timedelta(days=int(text))).isoformat() if text.isdigit() else text[:10]
+
+    suppliers = []
+    for sid, s in sorted(rule["suppliers"].items()):
+        history = [{"noticeDays": int(d), **g} for d, g in sorted(s["byNotice"].items(), key=lambda kv: int(kv[0]))]
+        total = sum(g["shipments"] for g in history)
+        suppliers.append({
+            "supplierId": sid, "supplier": lookup.SupplierName(sid), "noticeNeeded": s["needs"],
+            "shipments": total, "onTimeRate": round(100.0 * sum(g["onTime"] for g in history) / total, 1),
+            "byNotice": history,
+        })
+    weeks = defaultdict(list)
+    for part, needed_by, units, sid, days, order_by, rate, worst, too_late in iris.sql.exec(
+            "SELECT %EXACT(productId), neededBy, units, %EXACT(supplierId), noticeDays, orderBy, onTimeRate, "
+            "worstDaysLate, tooLate FROM OpenOrders_Data.OrderBy ORDER BY neededBy, productId, orderBy DESC, supplierId"):
+        weeks[(iso(needed_by), part, float(units))].append({
+            "supplierId": sid, "supplier": lookup.SupplierName(sid), "noticeDays": int(days),
+            "orderBy": iso(order_by), "onTimeRate": float(rate), "worstDaysLate": int(worst), "tooLate": bool(too_late)})
+    shortages = [{"productId": part, "name": lookup.ProductName(part), "neededBy": needed_by, "units": units,
+                  "orderBy": options} for (needed_by, part, units), options in sorted(weeks.items())]
+    return json.dumps({
+        "asOf": iris.cls("OpenOrders.Util.Dates")._GetParameter("ASOF"),
+        "rule": {"target": rule["target"], "minShipments": rule["minShipments"], "cap": rule["cap"]},
+        "suppliers": suppliers, "shortages": shortages,
+    })
+}
+
 ClassMethod Build(decision As %String = "", supplier As %String = "") As %String [ Language = python ]
 {
     import iris, json
@@ -40,7 +80,7 @@ ClassMethod Build(decision As %String = "", supplier As %String = "") As %String
 
     sql = ("SELECT %EXACT(purchaseOrderLineId), %EXACT(purchaseOrderId), %EXACT(supplierId), %EXACT(productId), "
            "orderStatus, requestShipDate, requestedDelivery, openQty, usedQty, firstUsed, unitCost, openValue, "
-           "unneededValue, changeable, decision, keepQty, switchProductId, switchQty, reason "
+           "unneededValue, changeable, decision, keepQty, switchProductId, switchQty, noticeDays, worstArrival, reason "
            "FROM OpenOrders_Data.POLineReview WHERE 1 = 1")
     args = []
     if decision:
@@ -53,7 +93,7 @@ ClassMethod Build(decision As %String = "", supplier As %String = "") As %String
     lines = []
     for row in iris.sql.exec(sql, *args):
         (uid, po, sup, p, status, ship_by, wanted, open_qty, used, first, unit, open_value, unneeded,
-         changeable, dec, keep, switch_to, switch_qty, reason) = row
+         changeable, dec, keep, switch_to, switch_qty, notice, worst_arrival, reason) = row
         lines.append({
             "purchaseOrderLineId": uid, "purchaseOrderId": po, "supplierId": sup, "supplier": lookup.SupplierName(sup),
             "productId": p, "name": lookup.ProductName(p), "orderStatus": status,
@@ -62,7 +102,9 @@ ClassMethod Build(decision As %String = "", supplier As %String = "") As %String
             "openValue": num(open_value), "unneededValue": num(unneeded), "changeable": bool(changeable),
             "decision": dec, "keepQty": num(keep), "switchProductId": switch_to or None,
             "switchName": lookup.ProductName(switch_to) if switch_to else None,
-            "switchQty": num(switch_qty), "reason": reason,
+            "switchQty": num(switch_qty),
+            "noticeDays": int(notice) if notice not in (None, "") else None, "worstArrival": iso(worst_arrival),
+            "reason": reason,
         })
 
     by_supplier = {}

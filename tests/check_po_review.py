@@ -10,6 +10,12 @@ Rules (the same as the README states them):
   - Each day: write off lots that can no longer ship, then use lots first expiring first out, then
     arrived receipts in arrival order.
   - Keep / Reduce / Stop / Ask per line, then Switch stopped lines to the short parts, week by week.
+  - Supplier notice: delivered shipments grouped by the notice on their purchase order (requested
+    delivery minus placed, 10+ as one group). A supplier needs N days when N and every longer notice
+    with at least 5 shipments came on time at least 90% of the time. A switch gives notice from today
+    to the line's requested delivery; lines that arrive in time even at the supplier's worst lateness
+    for that notice are switched first. Order by = shortage day minus the notice needed, moved off
+    25 Dec and 1 Jan.
 
 Usage: python3 tests/check_po_review.py <dataset dir> [base url]
 """
@@ -26,6 +32,7 @@ DATASET = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:52773"
 AUTH = "Basic " + base64.b64encode(b"SuperUser:SYS").decode()
 TODAY, HORIZON, MARGIN = date(2026, 12, 11), date(2027, 1, 31), 21
+TARGET, MIN_SHIPMENTS, CAP, CLOSED = 90, 5, 10, {date(2026, 12, 25), date(2027, 1, 1)}
 failures = []
 
 
@@ -104,7 +111,7 @@ for r in rows("purchaseOrderLines"):
     o = orders[r["OrderId"]]
     left = float(r["Quantity"]) - po_shipped[r["ID"]]
     if o["Status"] in ("Open", "PartialShip") and left > 0:
-        po_lines[r["ID"]] = {"part": r["ProductId"], "open": left, "used": 0.0, "first": None, "status": o["Status"],
+        po_lines[r["ID"]] = {"part": r["ProductId"], "supplier": o["SupplierId"], "open": left, "used": 0.0, "first": None, "status": o["Status"],
                              "shipBy": d(o["RequestShipDate"]), "wanted": d(o["RequestedDeliveryDate"])}
         receipts[r["ProductId"]].append({"date": max(TODAY, d(o["RequestedDeliveryDate"])), "ref": o["ID"], "line": r["ID"], "qty": left})
 
@@ -133,6 +140,34 @@ for p in parts:
             first = first or x
     short[p] = (first, weeks)
 
+# Supplier notice, from the delivered shipments
+po_of_shipment = {}
+for r in rows("supplyShipmentLines"):
+    po_of_shipment.setdefault(r["ShipmentId"], r["OrderId"])
+stats = defaultdict(lambda: [0, 0, 0])
+for s in shipments.values():
+    if not s["DeliveryDate"]:
+        continue
+    o = orders[po_of_shipment[s["ID"]]]
+    n = min(CAP, (d(o["RequestedDeliveryDate"]) - d(o["PlacedDate"])).days)
+    late = max(0, (d(s["DeliveryDate"]) - d(s["RequestedDeliveryDate"])).days)
+    g = stats[(s["SupplierId"], n)]
+    g[0] += 1; g[1] += late == 0; g[2] = max(g[2], late)
+suppliers = sorted({k[0] for k in stats})
+needs = {}
+for sup in suppliers:
+    counted = sorted(n for (s2, n), g in stats.items() if s2 == sup and g[0] >= MIN_SHIPMENTS)
+    needs[sup] = next((n for n in counted
+                       if all(100 * stats[(sup, m)][1] / stats[(sup, m)][0] >= TARGET for m in counted if m >= n)), None)
+
+
+def worst_late(sup, n):
+    g = stats.get((sup, min(CAP, n)))
+    if g and g[0] >= MIN_SHIPMENTS:
+        return g[2]
+    return max(g[2] for (s2, _), g in stats.items() if s2 == sup)
+
+
 # Decisions
 for uid, l in po_lines.items():
     changeable = l["status"] == "Open" and l["shipBy"] >= TODAY
@@ -141,10 +176,15 @@ for uid, l in po_lines.items():
 tranches = sorted(({"part": p, "by": max(w, first), "units": math.ceil(u - 1e-9)}
                    for p, (first, weeks) in short.items() for w, u in weeks.items() if u > 0),
                   key=lambda t: (t["by"], t["part"]))
-pool = sorted((uid for uid, l in po_lines.items() if l["decision"] == "Stop"), key=lambda uid: (po_lines[uid]["wanted"], uid))
+pool = [uid for uid, l in po_lines.items() if l["decision"] == "Stop"]
+for uid in pool:
+    l = po_lines[uid]
+    l["notice"] = (l["wanted"] - TODAY).days
+    l["worstArrival"] = l["wanted"] + timedelta(days=worst_late(l["supplier"], l["notice"]))
 for t in tranches:
     left = t["units"]
-    for uid in pool:
+    t["atRisk"] = 0
+    for uid in sorted(pool, key=lambda u: (po_lines[u]["worstArrival"] > t["by"], po_lines[u]["wanted"], u)):
         l = po_lines[uid]
         if left <= 0:
             break
@@ -153,6 +193,7 @@ for t in tranches:
         take = min(left, math.floor(l["open"] * cost[l["part"]] / cost[t["part"]] + 1e-9))
         if take > 0:
             l.update(decision="Switch", switchTo=t["part"], switchQty=take)
+            t["atRisk"] += take if l["worstArrival"] > t["by"] else 0
             left -= take
     t["uncovered"] = left
 
@@ -177,6 +218,32 @@ for l in po_lines.values():
 check("decisions", dict(sorted(report["summary"]["decisions"].items())), dict(sorted(counts.items())))
 check("shortage left uncovered after switching (units)", report["summary"]["uncoveredUnits"],
       sum(t["uncovered"] for t in tranches))
+check("switched units that could miss the shortage at the supplier's worst", report["summary"]["atRiskUnits"],
+      sum(t["atRisk"] for t in tranches))
+wrong = [uid for uid, l in po_lines.items() if l["decision"] == "Switch"
+         and (api_lines[uid]["noticeDays"], api_lines[uid]["worstArrival"]) != (l["notice"], l["worstArrival"].isoformat())]
+check("switches whose notice or worst-case arrival differs", wrong[:5], [])
+
+# Supplier notice and order-by dates
+desk = get("/api/openorders/v1/suppliers")
+check("days of notice each supplier needs", {s["supplierId"]: s["noticeNeeded"] for s in desk["suppliers"]}, needs)
+check("notice history per supplier (shipments, on time, worst days late)",
+      {(s["supplierId"], g["noticeDays"]): [g["shipments"], g["onTime"], g["worstDaysLate"]]
+       for s in desk["suppliers"] for g in s["byNotice"]},
+      {k: list(v) for k, v in stats.items()})
+want = {}
+for t in tranches:
+    for sup, n in needs.items():
+        by = t["by"] - timedelta(days=n)
+        while by in CLOSED:
+            by -= timedelta(days=1)
+        want[(t["part"], t["by"].isoformat(), sup)] = (by.isoformat(), by < TODAY)
+got = {(w["productId"], w["neededBy"], o["supplierId"]): (o["orderBy"], o["tooLate"])
+       for w in desk["shortages"] for o in w["orderBy"]}
+check("order-by day for every shortage week and supplier", sorted(k for k in got if got[k] != want.get(k)) +
+      sorted(k for k in want if k not in got), [])
+check("shortage weeks with an order-by table", len(desk["shortages"]), len(tranches))
+
 stop_value = sum((l["open"]) * cost[l["part"]] for l in po_lines.values() if l["decision"] == "Stop")
 check("value of lines to stop", round(report["summary"]["stopValue"], 2), round(stop_value, 2))
 

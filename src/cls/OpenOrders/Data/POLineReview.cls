@@ -48,6 +48,13 @@ Property switchProductId As %String(MAXLEN = 50);
 
 Property switchQty As %Numeric;
 
+/// For Switch: days between today and the line's requested delivery date, which is the notice
+/// the supplier gets for the switched part.
+Property noticeDays As %Integer;
+
+/// For Switch: the arrival day if the supplier is as late as it has ever been with that notice.
+Property worstArrival As %Date;
+
 Property reason As %String(MAXLEN = 500);
 
 Index LineIdx On purchaseOrderLineId [ Unique ];

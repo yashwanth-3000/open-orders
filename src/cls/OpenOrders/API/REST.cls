@@ -15,6 +15,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/humidity" Method="GET" Call="Humidity"/>
   <Route Url="/humidity/refresh" Method="POST" Call="RefreshHumidity"/>
   <Route Url="/po-review" Method="GET" Call="POReview"/>
+  <Route Url="/suppliers" Method="GET" Call="Suppliers"/>
 </Routes>
 }
 
@@ -70,6 +71,14 @@ ClassMethod POReview() As %Status
         return ..Reply(400, {"error": "decision must be Keep, Reduce, Stop, Switch or Ask"})
     }
     return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Report).Build(decision, supplier)))
+}
+
+/// GET /suppliers
+/// How much notice each supplier needs to deliver on time (measured from its delivery history),
+/// and for every shortage week the last day to place a new order with each supplier.
+ClassMethod Suppliers() As %Status
+{
+    return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Report).Suppliers()))
 }
 
 ClassMethod Reply(status As %Integer, body As %DynamicObject) As %Status
