@@ -62,9 +62,10 @@ ClassMethod Build(decision As %String = "", supplier As %String = "") As %String
     parts = []
     for row in iris.sql.exec(
             "SELECT %EXACT(productId), lowerThreshold, upperThreshold, onHand, usableToday, needed, inboundInTransit, "
-            "inboundOnOrder, firstShort, shortUnits, endStock, unusedInbound, wasteUnits, unitCost "
-            "FROM OpenOrders_Data.PartPlan ORDER BY productId"):
-        (p, lo, hi, on_hand, usable, needed, transit, on_order, first, short, end, unused, waste, unit) = row
+            "inboundOnOrder, firstShort, shortUnits, endStock, unusedInbound, wasteUnits, unitCost, "
+            "shortBeforeSubstitutes, substitutedUnits, givenAsSubstitute FROM OpenOrders_Data.PartPlan ORDER BY productId"):
+        (p, lo, hi, on_hand, usable, needed, transit, on_order, first, short, end, unused, waste, unit,
+         short_before, substituted, given) = row
         weeks = [{"weekStart": iso(w), "needed": num(n), "receipts": num(r), "shortUnits": num(s), "endStock": num(e)}
                  for w, n, r, s, e in iris.sql.exec(
                      "SELECT weekStart, needed, receipts, shortUnits, endStock FROM OpenOrders_Data.PlanWeek "
@@ -75,8 +76,30 @@ ClassMethod Build(decision As %String = "", supplier As %String = "") As %String
             "inboundInTransit": num(transit), "inboundOnOrder": num(on_order),
             "inboundVsNeed": round((num(transit) + num(on_order)) / num(needed), 1) if num(needed) else None,
             "firstShort": iso(first), "shortUnits": num(short), "endStock": num(end),
-            "unusedInbound": num(unused), "wasteUnits": num(waste), "unitCost": num(unit), "weeks": weeks,
+            "unusedInbound": num(unused), "wasteUnits": num(waste), "unitCost": num(unit),
+            "shortBeforeSubstitutes": num(short_before), "substitutedUnits": num(substituted),
+            "givenAsSubstitute": num(given), "weeks": weeks,
         })
+
+    # Approved substitutes used, per short part, basket and substitute, with the lots they come from.
+    substitutes = {}
+    for (day_, p, basket, sub, lot, expires, part_units, sub_units, saved) in iris.sql.exec(
+            "SELECT swapDay, %EXACT(productId), %EXACT(basketId), %EXACT(substituteId), %EXACT(lotUid), lotExpires, "
+            "partUnits, substituteUnits, savedValue FROM OpenOrders_Data.Substitution ORDER BY swapDay, productId, basketId"):
+        e = substitutes.setdefault((p, basket, sub), {
+            "productId": p, "name": lookup.ProductName(p), "basketId": basket, "basket": lookup.ProductName(basket),
+            "substituteId": sub, "substitute": lookup.ProductName(sub), "from": iso(day_), "to": iso(day_),
+            "partUnits": 0.0, "substituteUnits": 0.0, "savedValue": 0.0, "lots": {}})
+        e["to"] = iso(day_)
+        e["partUnits"] += float(part_units)
+        e["substituteUnits"] += float(sub_units)
+        e["savedValue"] += float(saved)
+        l = e["lots"].setdefault(lot, {"lotUid": lot, "expires": iso(expires), "units": 0.0})
+        l["units"] += float(sub_units)
+    for e in substitutes.values():
+        for k in ("partUnits", "substituteUnits", "savedValue"):
+            e[k] = round(e[k], 2)
+        e["lots"] = [{**l, "units": round(l["units"], 2)} for l in e["lots"].values()]
 
     sql = ("SELECT %EXACT(purchaseOrderLineId), %EXACT(purchaseOrderId), %EXACT(supplierId), %EXACT(productId), "
            "orderStatus, requestShipDate, requestedDelivery, openQty, usedQty, firstUsed, unitCost, openValue, "
@@ -119,7 +142,7 @@ ClassMethod Build(decision As %String = "", supplier As %String = "") As %String
     return json.dumps({
         "asOf": iris.cls("OpenOrders.Util.Dates")._GetParameter("ASOF"),
         "horizon": iris.cls("OpenOrders.Buying.Projection")._GetParameter("HORIZON"),
-        "summary": summary, "parts": parts,
+        "summary": summary, "parts": parts, "substitutes": list(substitutes.values()),
         "suppliers": sorted(by_supplier.values(), key=lambda s: -s["unneededValue"]),
         "lines": lines,
     })

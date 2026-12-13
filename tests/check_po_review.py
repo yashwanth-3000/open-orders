@@ -9,6 +9,10 @@ Rules (the same as the README states them):
     order's requested delivery day). Inbound is fresh.
   - Each day: write off lots that can no longer ship, then use lots first expiring first out, then
     arrived receipts in arrival order.
+  - Approved substitutes (data/approved-substitutes.csv, our own data): on a day a part is short,
+    the baskets with a substitute take it, at the substitute quantity per basket, only from the
+    substitute's on-hand lots that would be written off unused, first expiring first, while they can
+    ship. The shortage left is what the switches below must cover.
   - Keep / Reduce / Stop / Ask per line, then Switch stopped lines to the short parts, week by week.
   - Supplier notice: delivered shipments grouped by the notice on their purchase order (requested
     delivery minus placed, 10+ as one group). A supplier needs N days when N and every longer notice
@@ -84,6 +88,7 @@ for r in rows("salesOrderLines"):
         if x <= HORIZON:
             ordered[r["ProductId"]][x] += left
 need = defaultdict(lambda: defaultdict(float))
+need_in = defaultdict(lambda: defaultdict(float))
 for basket in bom:
     for w in sorted({week(x) for x in days}):
         wd = [x for x in days if week(x) == w]
@@ -92,6 +97,7 @@ for basket in bom:
             b = ordered[basket][x] + (forecast[basket][x] / F * (F - O) if F > O else 0)
             for p, n in bom[basket].items():
                 need[p][x] += b * n
+                need_in[(p, basket)][x] += b * n
 
 lots = defaultdict(list)
 for r in rows("productInventory"):
@@ -115,14 +121,16 @@ for r in rows("purchaseOrderLines"):
                              "shipBy": d(o["RequestShipDate"]), "wanted": d(o["RequestedDeliveryDate"])}
         receipts[r["ProductId"]].append({"date": max(TODAY, d(o["RequestedDeliveryDate"])), "ref": o["ID"], "line": r["ID"], "qty": left})
 
-short = {}
+short, daily_short, spare, waste = {}, defaultdict(dict), {}, defaultdict(float)
 for p in parts:
     stock = sorted(lots[p])
     recs = sorted((dict(r, rem=r["qty"]) for r in receipts[p]), key=lambda r: (r["date"], r["ref"], r["line"]))
     weeks, first = defaultdict(float), None
     for x in days:
         for lot in stock:
-            if lot[0] <= x + timedelta(days=MARGIN):
+            if lot[0] <= x + timedelta(days=MARGIN) and lot[2] > 0:
+                spare[lot[1]] = lot[2]
+                waste[p] += lot[2]
                 lot[2] = 0.0
         n = need[p].get(x, 0.0)
         for lot in stock:
@@ -135,6 +143,35 @@ for p in parts:
                 if r["line"]:
                     po_lines[r["line"]]["used"] += take
                     po_lines[r["line"]]["first"] = po_lines[r["line"]]["first"] or x
+        if n > 1e-6:
+            daily_short[p][x] = n
+
+# Approved substitutes, from lots that would otherwise be written off
+with open("data/approved-substitutes.csv", newline="") as f:
+    alts = [r for r in csv.DictReader(f)]
+covered, given, swaps = defaultdict(lambda: defaultdict(float)), defaultdict(float), defaultdict(lambda: [0.0, 0.0])
+for x in days:
+    for p in sorted({a["substituteFor"] for a in alts}):
+        left = daily_short[p].get(x, 0.0)
+        for a in sorted((a for a in alts if a["substituteFor"] == p), key=lambda a: (a["productId"], a["uid"])):
+            per = float(a["quantity"]) / bom[a["productId"]][p]
+            n = min(left, need_in[(p, a["productId"])].get(x, 0.0))
+            for e, uid, _ in sorted(lots[a["itemId"]]):
+                if n <= 1e-9:
+                    break
+                if spare.get(uid, 0) > 1e-9 and e > x + timedelta(days=MARGIN):
+                    units = min(n * per, spare[uid])
+                    spare[uid] -= units
+                    given[a["itemId"]] += units
+                    covered[p][x] += units / per
+                    swaps[(p, a["productId"], a["itemId"])][0] += units / per
+                    swaps[(p, a["productId"], a["itemId"])][1] += units
+                    left -= units / per
+                    n -= units / per
+for p in parts:
+    weeks, first = defaultdict(float), None
+    for x, n in sorted(daily_short[p].items()):
+        n -= covered[p].get(x, 0.0)
         if n > 1e-6:
             weeks[week(x)] += n
             first = first or x
@@ -204,6 +241,21 @@ for p in parts:
     first, weeks = short[p]
     check(f"{p} first short day", api_parts[p]["firstShort"], first.isoformat() if first else None)
     check(f"{p} units short", round(api_parts[p]["shortUnits"]), round(sum(weeks.values())))
+for p in parts:
+    if daily_short[p] or given[p]:
+        check(f"{p} short before substitutes, covered by them, given as one",
+              (round(api_parts[p]["shortBeforeSubstitutes"]), round(api_parts[p]["substitutedUnits"], 1),
+               round(api_parts[p]["givenAsSubstitute"], 1)),
+              (round(sum(daily_short[p].values())), round(sum(covered[p].values()), 1), round(given[p], 1)))
+    # The API stores units to two decimals; allow that rounding.
+    got, want = api_parts[p]["wasteUnits"], waste[p] - given[p]
+    check(f"{p} units written off", round(got, 2), round(got, 2) if abs(got - want) <= 0.01 else round(want, 2))
+check("substitutes per short part, basket and substitute (part units, substitute units)",
+      {(e["productId"], e["basketId"], e["substituteId"]): (round(e["partUnits"], 1), round(e["substituteUnits"], 1))
+       for e in report["substitutes"]},
+      {k: (round(a, 1), round(b, 1)) for k, (a, b) in swaps.items()})
+check("cost of substitutes that would have been written off", round(report["summary"]["substitutes"]["savedValue"]),
+      round(sum(b * cost[k[2]] for k, (_, b) in swaps.items())))
 api_lines = {l["purchaseOrderLineId"]: l for l in report["lines"]}
 check("open purchase order lines", len(api_lines), len(po_lines))
 wrong = [uid for uid, l in po_lines.items()

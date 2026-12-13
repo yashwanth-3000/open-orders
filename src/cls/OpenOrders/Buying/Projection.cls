@@ -17,6 +17,14 @@
 /// Lots that can no longer ship are written off; demand takes on-hand lots first expiring first
 /// out, then arrived receipts in the order they arrived. So inbound that is never used is always
 /// the last to arrive: exactly the lines worth stopping.
+///
+/// <h3>Approved substitutes</h3>
+/// Substitutes are alternate rows in SCO's bill of materials (isAlternate = 1, substituteFor = the
+/// part they replace, quantity = how many go in that basket instead). Where a part runs short, the
+/// baskets that have an approved substitute take it, but only from on-hand lots of the substitute
+/// that would otherwise be written off unused: lots first expiring first, while they can still ship.
+/// Taking units a lot would have lost anyway never touches the substitute's own demand, so its
+/// projection and its purchase order lines stay exactly as they were.
 Class OpenOrders.Buying.Projection
 {
 
@@ -45,8 +53,15 @@ ClassMethod Run() As %String [ Language = python ]
     parts = [p for (p,) in q("SELECT %EXACT(uid) FROM SC_Data.Product WHERE uid %STARTSWITH 'PART' ORDER BY uid")]
     cost = {p: float(c) for p, c in q("SELECT %EXACT(uid), standardCost FROM SC_Data.Product WHERE standardCost IS NOT NULL")}
     bom = defaultdict(dict)
-    for basket, item, n in q("SELECT %EXACT(productId), %EXACT(itemId), quantity FROM SC_Data.BOM"):
-        bom[basket][item] = float(n)
+    alternates = defaultdict(list)                       # part -> [(basket, substitute, units per part unit)]
+    for basket, item, n, alt, instead in q("SELECT %EXACT(productId), %EXACT(itemId), quantity, isAlternate, "
+                                           "%EXACT(substituteFor) FROM SC_Data.BOM ORDER BY productId, uid"):
+        if int(alt or 0) == 1:
+            alternates[instead].append((basket, item, float(n)))
+        else:
+            bom[basket][item] = float(n)
+    for part, options in alternates.items():
+        alternates[part] = [(b, sub, n / bom[b][part]) for b, sub, n in options if part in bom.get(b, {})]
     limits = {p: (float(lo or 0), float(hi or 0)) for p, lo, hi in q(
         "SELECT %EXACT(productId), quantityLowerThreshold, quantityUpperThreshold FROM SC_Data.InventoryThreshold")}
 
@@ -71,6 +86,7 @@ ClassMethod Run() As %String [ Language = python ]
             if x <= HORIZON:
                 ordered[basket][x] += left
     need = defaultdict(lambda: defaultdict(float))       # part -> day -> units
+    need_in = defaultdict(lambda: defaultdict(float))    # (part, basket) -> day -> units
     for basket in bom:
         for w in sorted({week(x) for x in days}):
             wd = [x for x in days if week(x) == w]
@@ -83,6 +99,7 @@ ClassMethod Run() As %String [ Language = python ]
             for x, b in baskets.items():
                 for part, n in bom[basket].items():
                     need[part][x] += b * n
+                    need_in[(part, basket)][x] += b * n
 
     # ---- supply: on-hand lots and inbound receipts
     lots = defaultdict(list)
@@ -111,22 +128,23 @@ ClassMethod Run() As %String [ Language = python ]
         receipts[part].append({"date": max(TODAY, day(wanted)), "qty": left, "ref": po, "line": line})
 
     # ---- day by day, per part
-    for table in ("OpenOrders_Data.PartPlan", "OpenOrders_Data.PlanWeek"):
-        if q(f"SELECT COUNT(*) FROM {table}")[0][0]:
-            iris.sql.exec(f"DELETE FROM {table}")
-    totals = {"short": [], "unusedInboundValue": 0.0, "wasteValue": 0.0}
-    for part in parts:
+    def project(part, give=None, cover=None):
+        """One part, day by day. give: {day: [(lot uid, units)]} taken from lots for substitutes;
+        cover: {day: units} of shortage covered by substitutes."""
+        give, cover = give or {}, cover or {}
         stock = sorted((dict(l) for l in lots[part]), key=lambda l: (l["exp"], l["uid"]))
+        by_uid = {l["uid"]: l for l in stock}
         recs = sorted((dict(r, rem=r["qty"]) for r in receipts[part]), key=lambda r: (r["date"], r["ref"], r["line"] or ""))
-        usable_today = sum(l["qty"] for l in stock if l["exp"] > TODAY + timedelta(days=MARGIN))
         weeks = defaultdict(lambda: {"needed": 0.0, "receipts": 0.0, "short": 0.0, "waste": 0.0, "end": 0.0})
-        first_short, short_total, waste_total = None, 0.0, 0.0
+        out = {"weeks": weeks, "short": {}, "spare": {}, "firstShort": None, "shortTotal": 0.0, "wasteTotal": 0.0,
+               "use": defaultdict(lambda: [0.0, None]), "stock": stock, "recs": recs}
         for x in days:
             wk = weeks[week(x)]
             for l in stock:
                 if l["qty"] > 0 and l["exp"] <= x + timedelta(days=MARGIN):
                     wk["waste"] += l["qty"]
-                    waste_total += l["qty"]
+                    out["wasteTotal"] += l["qty"]
+                    out["spare"][l["uid"]] = l["qty"]
                     l["qty"] = 0.0
             n = need[part].get(x, 0.0)
             wk["needed"] += n
@@ -145,40 +163,102 @@ ClassMethod Run() As %String [ Language = python ]
                     r["rem"] -= take
                     n -= take
                     if r["line"]:
-                        pl = po_lines[r["line"]]
-                        pl["used"] += take
-                        pl["firstUsed"] = pl["firstUsed"] or x
+                        use = out["use"][r["line"]]
+                        use[0] += take
+                        use[1] = use[1] or x
+            for uid, units in give.get(x, []):
+                by_uid[uid]["qty"] -= units
+            if n > 1e-6:
+                out["short"][x] = n
+                n -= min(n, cover.get(x, 0.0))
             if n > 1e-6:
                 wk["short"] += n
-                short_total += n
-                first_short = first_short or x
+                out["shortTotal"] += n
+                out["firstShort"] = out["firstShort"] or x
             wk["end"] = (sum(l["qty"] for l in stock if l["exp"] > x + timedelta(days=MARGIN))
                          + sum(r["rem"] for r in recs if r["date"] <= x))
+        return out
+
+    base = {part: project(part) for part in parts}
+
+    # Substitutes, day by day: a short part's baskets with an approved substitute take it from the
+    # substitute's lots that would be written off unused, first expiring first, while they can ship.
+    spare = {uid: units for part in parts for uid, units in base[part]["spare"].items()}
+    lot_of = {l["uid"]: l for part in parts for l in lots[part]}
+    give, cover, swaps = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(float)), []
+    for x in days:
+        for part in sorted(alternates):
+            short = base[part]["short"].get(x, 0.0)
+            for basket, sub, per in alternates[part]:
+                n = min(short, need_in[(part, basket)].get(x, 0.0))
+                for l in sorted(lots[sub], key=lambda l: (l["exp"], l["uid"])):
+                    if n <= 1e-9:
+                        break
+                    if spare.get(l["uid"], 0) <= 1e-9 or l["exp"] <= x + timedelta(days=MARGIN):
+                        continue
+                    units = min(n * per, spare[l["uid"]])
+                    spare[l["uid"]] -= units
+                    give[sub][x].append((l["uid"], units))
+                    cover[part][x] += units / per
+                    short -= units / per
+                    n -= units / per
+                    swaps.append({"day": x, "productId": part, "basketId": basket, "substituteId": sub, "lotUid": l["uid"],
+                                  "partUnits": units / per, "substituteUnits": units})
+    final = {part: project(part, give.get(part), cover.get(part)) if part in give or part in cover else base[part]
+             for part in parts}
+    for part in give:
+        # Taking only what would be written off must leave the substitute's own projection unchanged.
+        if (round(final[part]["shortTotal"], 6), dict(final[part]["use"])) != (round(base[part]["shortTotal"], 6), dict(base[part]["use"])):
+            raise RuntimeError(f"substituting from {part} changed its own projection")
+
+    for table in ("OpenOrders_Data.PartPlan", "OpenOrders_Data.PlanWeek", "OpenOrders_Data.Substitution"):
+        if q(f"SELECT COUNT(*) FROM {table}")[0][0]:
+            iris.sql.exec(f"DELETE FROM {table}")
+    totals = {"short": [], "unusedInboundValue": 0.0, "wasteValue": 0.0}
+    for part in parts:
+        r = final[part]
+        for line, (used, first) in r["use"].items():
+            po_lines[line]["used"], po_lines[line]["firstUsed"] = used, first
         lo, hi = limits.get(part, (0.0, 0.0))
-        unused = sum(r["rem"] for r in recs)
+        unused = sum(x["rem"] for x in r["recs"])
         row = {
             "productId": part, "lowerThreshold": lo, "upperThreshold": hi,
-            "onHand": sum(l["q0"] for l in lots[part]), "usableToday": usable_today,
+            "onHand": sum(l["q0"] for l in lots[part]),
+            "usableToday": sum(l["q0"] for l in lots[part] if l["exp"] > TODAY + timedelta(days=MARGIN)),
             "needed": round(sum(need[part].values()), 2),
-            "inboundInTransit": sum(r["qty"] for r in recs if not r["line"]),
-            "inboundOnOrder": sum(r["qty"] for r in recs if r["line"]),
-            "shortUnits": round(short_total, 2), "endStock": round(weeks[week(HORIZON)]["end"], 2),
-            "unusedInbound": round(unused, 2), "wasteUnits": round(waste_total, 2), "unitCost": cost.get(part, 0),
+            "inboundInTransit": sum(x["qty"] for x in r["recs"] if not x["line"]),
+            "inboundOnOrder": sum(x["qty"] for x in r["recs"] if x["line"]),
+            "shortUnits": round(r["shortTotal"], 2), "endStock": round(r["weeks"][week(HORIZON)]["end"], 2),
+            "unusedInbound": round(unused, 2), "wasteUnits": round(r["wasteTotal"], 2), "unitCost": cost.get(part, 0),
+            "shortBeforeSubstitutes": round(base[part]["shortTotal"], 2),
+            "substitutedUnits": round(sum(cover[part].values()), 2) if part in cover else 0,
+            "givenAsSubstitute": round(sum(u for g in give[part].values() for _, u in g), 2) if part in give else 0,
         }
         cols, marks, args = list(row), ["?"] * len(row), list(row.values())
-        if first_short:
+        if r["firstShort"]:
             cols.append("firstShort")
             marks.append("TO_DATE(?, 'YYYY-MM-DD')")
-            args.append(first_short.isoformat())
-            totals["short"].append({"part": part, "from": first_short.isoformat(), "units": round(short_total)})
+            args.append(r["firstShort"].isoformat())
+            totals["short"].append({"part": part, "from": r["firstShort"].isoformat(), "units": round(r["shortTotal"])})
         iris.sql.exec(f"INSERT INTO OpenOrders_Data.PartPlan ({', '.join(cols)}) VALUES ({', '.join(marks)})", *args)
-        for w, v in sorted(weeks.items()):
+        for w, v in sorted(r["weeks"].items()):
             iris.sql.exec("INSERT INTO OpenOrders_Data.PlanWeek (productId, weekStart, needed, receipts, shortUnits, "
                           "wasteUnits, endStock) VALUES (?, TO_DATE(?, 'YYYY-MM-DD'), ?, ?, ?, ?, ?)",
                           part, w.isoformat(), round(v["needed"], 2), round(v["receipts"], 2), round(v["short"], 2),
                           round(v["waste"], 2), round(v["end"], 2))
         totals["unusedInboundValue"] += unused * cost.get(part, 0)
-        totals["wasteValue"] += waste_total * cost.get(part, 0)
+        totals["wasteValue"] += r["wasteTotal"] * cost.get(part, 0)
+
+    # One row per day, basket and lot a substitute is taken from.
+    for w in swaps:
+        iris.sql.exec("INSERT INTO OpenOrders_Data.Substitution (swapDay, productId, basketId, substituteId, lotUid, "
+                      "lotExpires, partUnits, substituteUnits, savedValue) "
+                      "VALUES (TO_DATE(?, 'YYYY-MM-DD'), ?, ?, ?, ?, TO_DATE(?, 'YYYY-MM-DD'), ?, ?, ?)",
+                      w["day"].isoformat(), w["productId"], w["basketId"], w["substituteId"], w["lotUid"],
+                      lot_of[w["lotUid"]]["exp"].isoformat(), round(w["partUnits"], 4), round(w["substituteUnits"], 4),
+                      round(w["substituteUnits"] * cost.get(w["substituteId"], 0), 2))
+    totals["substituted"] = {part: round(sum(c.values()), 2) for part, c in sorted(cover.items())}
+    totals["substituteWasteSaved"] = round(sum(w["substituteUnits"] * cost.get(w["substituteId"], 0) for w in swaps), 2)
 
     # ---- what each open purchase order line is used for
     if q("SELECT COUNT(*) FROM OpenOrders_Data.POLineReview")[0][0]:

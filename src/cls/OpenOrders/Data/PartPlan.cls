@@ -38,4 +38,13 @@ Property unitCost As %Numeric(SCALE = 4);
 
 Index ProductIdx On productId [ IdKey, Unique ];
 
+/// Units short before approved substitutes are used.
+Property shortBeforeSubstitutes As %Numeric;
+
+/// Units of this part's shortage covered by approved substitutes.
+Property substitutedUnits As %Numeric;
+
+/// Units of this part used as a substitute for another, all from lots that would be written off.
+Property givenAsSubstitute As %Numeric;
+
 }

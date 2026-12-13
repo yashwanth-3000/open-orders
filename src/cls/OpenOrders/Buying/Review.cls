@@ -11,7 +11,8 @@
 /// (the order is partly shipped, or the supplier was due to ship already): ask the supplier.</li>
 /// </ul>
 ///
-/// Shortages are covered week by week, earliest first, from lines that would be stopped and that
+/// Shortages are what is left after approved substitutes (OpenOrders.Buying.Projection). They are
+/// covered week by week, earliest first, from lines that would be stopped and that
 /// arrive by the first short day of that week. A switch gives the supplier notice from today to
 /// the line's requested delivery date; lines that arrive in time even if their supplier is as late
 /// as it has ever been with that much notice (OpenOrders.Buying.Notice) are used first.
@@ -160,7 +161,12 @@ ClassMethod Run() As %String [ Language = python ]
     shortages = [{**t, "neededBy": t["neededBy"].isoformat()} for t in tranches]
     order_by = json.loads(notice.OrderBy(json.dumps([{k: t[k] for k in ("part", "neededBy", "units")}
                                                       for t in shortages])))
+    covered = {p: {"shortBefore": float(b), "covered": float(c)} for p, b, c in q(
+        "SELECT %EXACT(productId), shortBeforeSubstitutes, substitutedUnits FROM OpenOrders_Data.PartPlan "
+        "WHERE shortBeforeSubstitutes > 0 ORDER BY productId")}
+    saved = q("SELECT SUM(savedValue) FROM OpenOrders_Data.Substitution")[0][0]
     summary = json.dumps({
+        "substitutes": {"byPart": covered, "savedValue": round(float(saved or 0), 2)},
         "decisions": dict(counts),
         "valueByDecision": {k: round(v, 2) for k, v in value.items()},
         "stopValue": round(value["Stop"], 2),
