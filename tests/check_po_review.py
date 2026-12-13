@@ -51,6 +51,17 @@ def get(path):
         return json.load(resp)
 
 
+def call(method, path, body=None):
+    req = urllib.request.Request(BASE + path, method=method, headers={"Authorization": AUTH, "Content-Type": "application/json"},
+                                 data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            text = resp.read()
+            return resp.status, json.loads(text) if text else None
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
 def check(name, got, want):
     ok = got == want
     print(f"{'PASS' if ok else 'FAIL'}  {name}: {got}" + ("" if ok else f" (expected {want})"))
@@ -298,6 +309,33 @@ check("shortage weeks with an order-by table", len(desk["shortages"]), len(tranc
 
 stop_value = sum((l["open"]) * cost[l["part"]] for l in po_lines.values() if l["decision"] == "Stop")
 check("value of lines to stop", round(report["summary"]["stopValue"], 2), round(stop_value, 2))
+
+# The buyer's SCO Issues: one call per supplier with lines to act on, one per substitute in use
+status, refreshed = call("POST", "/api/openorders/v1/po-review/refresh")
+check("POST /po-review/refresh status", status, 200)
+status, issues = call("GET", "/api/SC/scdata/v1/issues")
+buy = {i["uid"]: i for i in issues if i["uid"].startswith("BUY-")}
+acts = defaultdict(lambda: defaultdict(int))
+for l in po_lines.values():
+    if l["decision"] != "Keep":
+        acts[l["supplier"]][l["decision"]] += 1
+want_uids = sorted([f"BUY-SUPPLIER-{s2}" for s2 in acts] + [f"BUY-SUBSTITUTE-{p}-{sub}" for p, _, sub in {(k[0], 0, k[2]) for k in swaps}])
+check("buyer Issues, one per supplier call and per substitute", sorted(u for u, i in buy.items() if i["status"] != "closed"), want_uids)
+wrong = []
+for s2, a in acts.items():
+    text = buy.get(f"BUY-SUPPLIER-{s2}", {}).get("description", "")
+    for decision, word in (("Switch", "switch"), ("Stop", "stop"), ("Reduce", "reduce"), ("Ask", "ask about")):
+        if a.get(decision) and f"{word} {a[decision]}" not in text:
+            wrong.append((s2, decision))
+check("supplier calls whose counts differ from the review", wrong, [])
+status, again = call("POST", "/api/openorders/v1/po-review/refresh")
+check("reviewing again changes no Issue", {k: v for k, v in again["issues"].items() if v}, {})
+first = sorted(u for u in buy if u.startswith("BUY-SUPPLIER-"))[0]
+call("POST", f"/api/SC/scbi/v1/closeissue/{first}", {"comment": "Called them this morning"})
+status, again = call("POST", "/api/openorders/v1/po-review/refresh")
+check("an Issue a person closed stays closed", again["issues"]["kept closed"], [first])
+status, _ = call("PUT", f"/api/SC/scdata/v1/issues/{first}", {**buy[first], "status": "open"})
+check("reopened for the next run", status in (200, 201), True)
 
 print()
 print("All checks passed" if not failures else f"{len(failures)} check(s) failed: {', '.join(failures)}")

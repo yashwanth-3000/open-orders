@@ -15,6 +15,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/humidity" Method="GET" Call="Humidity"/>
   <Route Url="/humidity/refresh" Method="POST" Call="RefreshHumidity"/>
   <Route Url="/po-review" Method="GET" Call="POReview"/>
+  <Route Url="/po-review/refresh" Method="POST" Call="RefreshPOReview"/>
   <Route Url="/suppliers" Method="GET" Call="Suppliers"/>
 </Routes>
 }
@@ -71,6 +72,14 @@ ClassMethod POReview() As %Status
         return ..Reply(400, {"error": "decision must be Keep, Reduce, Stop, Switch or Ask"})
     }
     return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Report).Build(decision, supplier)))
+}
+
+/// POST /po-review/refresh
+/// Reviews the open purchase orders again from the current SCO data and brings the buyer's SCO
+/// Issues in step. The production does the same every hour.
+ClassMethod RefreshPOReview() As %Status
+{
+    return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Desk).Refresh()))
 }
 
 /// GET /suppliers

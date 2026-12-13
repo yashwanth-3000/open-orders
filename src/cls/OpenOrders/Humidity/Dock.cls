@@ -117,14 +117,13 @@ ClassMethod Recompute(locationId As %String, fromHour As %String) As %Integer [ 
 
 /// Keeps one open SCO Issue per in-transit delivery that will wait on a damp dock in the next
 /// HORIZON hours. Issues for deliveries no longer at risk are closed, and reopened if the risk
-/// comes back; an Issue closed by a person is left alone. Returns a JSON summary.
+/// comes back; an Issue closed by a person is left alone (OpenOrders.Util.Issues). Returns a JSON summary.
 ClassMethod Evaluate(locationId As %String, fromHour As %String) As %String [ Language = python ]
 {
     import iris, json
     from datetime import datetime, timedelta
 
     cls = iris.cls("OpenOrders.Humidity.Dock")
-    sco = iris.cls("OpenOrders.Util.SCO")
     lookup = iris.cls("OpenOrders.Util.Lookup")
     prefix = cls._GetParameter("PREFIX")
     start = datetime.fromisoformat(fromHour[:16])
@@ -157,39 +156,10 @@ ClassMethod Evaluate(locationId As %String, fromHour As %String) As %String [ La
             "urgency": 1 if hours_away < 24 else 2 if hours_away < 48 else 3,
         }
 
-    def call(method, api, path, body):
-        resp = json.loads(sco.CallJSON(method, api, path, json.dumps(body)))
-        if int(resp["status"]) not in (200, 201):
-            raise RuntimeError(f"SCO refused {method} {path}: {resp}")
-
-    existing = {}
-    for uid, status, note, desc, sev, urg in iris.sql.exec(
-            "SELECT %EXACT(uid), status, resolutionNote, description, severity, urgency FROM SC_Data.Issue "
-            "WHERE uid %STARTSWITH ?", prefix):
-        existing[uid] = {"status": status, "auto": status == "closed" and (note or "").startswith(AUTO_CLOSE_NOTE),
-                         "description": desc, "severity": int(sev or 0), "urgency": int(urg or 0)}
-
-    for uid, issue in wanted.items():
-        e = existing.get(uid)
-        if e is None:
-            call("POST", "scdata", "/issues", issue)
-            summary["raised"].append(uid)
-        elif e["status"] == "closed":
-            if e["auto"]:
-                call("PUT", "scdata", f"/issues/{uid}", issue)
-                summary["reopened"].append(uid)
-            else:
-                summary["kept closed"].append(uid)     # a person closed it: their decision wins
-        elif (e["description"], e["severity"], e["urgency"]) != (issue["description"], issue["severity"], issue["urgency"]):
-            # Only when something changed, and without touching a status a person may have set.
-            call("PUT", "scdata", f"/issues/{uid}", {**issue, "status": e["status"]})
-            summary["updated"].append(uid)
-
-    for uid, e in existing.items():
-        if uid not in wanted and e["status"] != "closed":
-            call("POST", "scbi", f"/closeissue/{uid}", {"comment": AUTO_CLOSE_NOTE +
-                 " the latest forecast keeps the dock within the limits of this delivery, or it has arrived."})
-            summary["closed"].append(uid)
+    result = json.loads(iris.cls("OpenOrders.Util.Issues").Sync(
+        prefix, json.dumps(wanted),
+        "the latest forecast keeps the dock within the limits of this delivery, or it has arrived.", AUTO_CLOSE_NOTE))
+    summary.update(result)
     return json.dumps(summary)
 }
 

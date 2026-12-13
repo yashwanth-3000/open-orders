@@ -1,4 +1,4 @@
-/// Adds the Open Orders weather hosts to SCO's own production, SC.Core.BP.SCDefaultProduction.
+/// Adds the Open Orders hosts (weather, buying desk) to SCO's own production, SC.Core.BP.SCDefaultProduction.
 /// SCO runs one production per namespace, so new integrations are added to it rather than
 /// started as a second production.
 Class OpenOrders.Setup.Production
@@ -14,6 +14,7 @@ ClassMethod Run() As %Status
         do ..AddItem(prod, "OpenOrders.Weather.PollService", "OpenOrders.Weather.PollService", "CallInterval", 3600, "Adapter")
         do ..AddItem(prod, "OpenOrders.Weather.HumidityProcess", "OpenOrders.Weather.HumidityProcess")
         do ..AddItem(prod, "OpenOrders.Weather.ForecastOperation", "OpenOrders.Weather.ForecastOperation")
+        do ..AddItem(prod, "OpenOrders.Buying.ReviewService", "OpenOrders.Buying.ReviewService", "CallInterval", 3600, "Adapter")
         $$$ThrowOnError(prod.%Save())
         set sc = $$$OK
         if ##class(Ens.Director).IsProductionRunning() {

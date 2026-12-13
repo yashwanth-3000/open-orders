@@ -14,6 +14,7 @@ ClassMethod Run(root As %String = "/opt/openorders") As %Status
         $$$ThrowOnError(##class(OpenOrders.Setup.DataCheck).Run(dataset))
         $$$ThrowOnError(##class(OpenOrders.Setup.OwnData).Load(##class(%File).NormalizeDirectory(root_"/data")))
         write !, "Supplier notice: ", ##class(OpenOrders.Buying.Notice).Measure()
+        // The buyer's SCO Issues are raised when the production starts (OpenOrders.Buying.ReviewService).
         write !, "Projection: ", ##class(OpenOrders.Buying.Projection).Run()
         write !, "PO review: ", ##class(OpenOrders.Buying.Review).Run(), !
         $$$ThrowOnError(##class(OpenOrders.Setup.Analytics).Run(root))
