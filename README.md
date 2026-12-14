@@ -78,10 +78,11 @@ python3 tests/check_dock_humidity.py dataset
 python3 tests/check_kpis.py dataset
 python3 tests/check_po_review.py dataset
 python3 tests/check_web.py
+python3 tests/check_bi_views.py dataset
 ```
 
 Each script prints one `PASS`/`FAIL` line per check and ends with `All checks passed`. The
-checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page 12.
+checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page 12, BI views 24.
 
 ### Or install with IPM
 
@@ -218,6 +219,7 @@ day by day from the snapshot day to 31 Jan 2027.
 | Docker | One `docker compose up -d --build` from a clean clone. The dataset is fetched at a pinned commit and checksum-verified, not committed. |
 | Embedded Python | The projection, review, supplier notice, dock humidity physics and Issue sync are all `[Language = python]` methods running inside IRIS. |
 | Build your own dataset | `data/`: the receiving dock, a humidity limit per part, and the approved substitutes, loaded into SCO's own bill of materials. These are made up for this project and labelled as ours; see [data/README.md](data/README.md). Also `weather-replay/`: a recorded storm week (Open-Meteo archive for Harrisburg PA, 16-22 Dec 2025). |
+| BI visualization (Tableau) | SQL views in the schema `OpenOrders_BI` (supplier shipments with their notice, on-time by notice and the notice each supplier needs, every PO line with its decision, order-by dates, part weeks, substitutes, dock arrivals, buyer calls), read live by Tableau Desktop over JDBC with the driver inside the SCO image. Connection steps and the report "pick a supplier, see how much notice it needs and its open lines, decide what to say on the call": [bi/README.md](bi/README.md). |
 | IPM | `module.xml`: `zpm "install open-orders"` installs the whole application into SCO's SC namespace: classes, web page, REST API, cubes, KPIs, dashboard, production hosts and the dataset. Tested on a fresh SCO 1.7.3 container with IPM 0.10.11, where every check passes. |
 
 ## Project layout
@@ -228,11 +230,13 @@ src/cls/OpenOrders/   ObjectScript and Embedded Python classes
   Lots/  Humidity/    next-lot picker; dock humidity and Issues
   Weather/            production hosts: poll service, forecast operation, process
   Cube/               IRIS BI cubes behind the Business KPIs
+  BI/                 SQL views for Tableau (schema OpenOrders_BI)
   Setup/              installer run at image build time, and the IPM entry point
 kpi/  dfi/            Business KPI definitions; IRIS BI pivots and dashboard
 data/                 our own dataset (see data/README.md)
 weather-replay/       recorded storm week and the small service that replays it
 web/                  the web page (static files served by IRIS)
+bi/                   connecting Tableau and building the supplier report
 tests/                checks against the raw CSV files
 ```
 

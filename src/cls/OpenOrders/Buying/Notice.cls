@@ -82,6 +82,15 @@ ClassMethod Rule() As %String [ Language = python ]
                        "suppliers": suppliers})
 }
 
+/// Days of notice <var>supplierId</var> needs by the rule (empty when no notice reaches the target).
+/// A SQL function, OpenOrders_Buying.NoticeNeeded(supplierId), for the BI views.
+ClassMethod NoticeNeeded(supplierId As %String) As %Integer [ Language = python, SqlName = NoticeNeeded, SqlProc ]
+{
+    import iris, json
+    needs = json.loads(iris.cls("OpenOrders.Buying.Notice").Rule())["suppliers"].get(supplierId, {}).get("needs")
+    return "" if needs is None else needs
+}
+
 /// For each shortage week (JSON list of {part, neededBy, units}), the last day to order from each
 /// supplier at the notice it needs. Rebuilds OpenOrders_Data.OrderBy and returns, per week, the
 /// supplier that leaves the most time.
