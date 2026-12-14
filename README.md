@@ -33,6 +33,14 @@ What the review finds in the contest data (snapshot day Fri 11 Dec 2026, horizon
   one day's notice; Ribbon & Box needs only 3 days. The review knows each supplier's notice and
   gives an order-by date for every short week.
 
+![Review view: $444,091 of open purchase orders is not needed by 31 Jan; decision tiles and SCO's KPIs with their status](docs/images/review.png)
+
+| Parts that run short, and the substitutes used | How much notice each supplier needs |
+|---|---|
+| ![Shortages view: Gingerbread Cookies and Dark Chocolate Santas, needed vs arriving by week, and the approved substitutes used](docs/images/shortages.png) | ![Suppliers view: on-time rate by days of notice for each of the six suppliers, with the notice each one needs](docs/images/suppliers.png) |
+| **Receiving dock humidity** | **IRIS BI dashboard** |
+| ![Dock humidity view: forecast dock and outdoor humidity, deliveries due, and the deliveries at risk](docs/images/dock.png) | ![IRIS BI dashboard Inbound Desk: supplier on-time, on-time by notice, damp dock, PO decisions, expiry, revenue](docs/images/dashboard.png) |
+
 ## Quick start
 
 You need Docker (Docker Desktop, colima or Linux Docker) and about 6 GB of free memory.
@@ -237,6 +245,7 @@ data/                 our own dataset (see data/README.md)
 weather-replay/       recorded storm week and the small service that replays it
 web/                  the web page (static files served by IRIS)
 bi/                   connecting Tableau and building the supplier report
+docs/images/           the screenshots in this README
 tests/                checks against the raw CSV files
 ```
 
