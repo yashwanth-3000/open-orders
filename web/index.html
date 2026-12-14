@@ -42,6 +42,7 @@
       <a href="#lots">Lots</a>
       <a href="#dock">Dock humidity</a>
       <a href="#math">Show the math</a>
+      <a href="#print">Print</a>
     </nav>
   </header>
   <p id="flash" class="flash" role="status" hidden></p>
@@ -155,6 +156,18 @@
       <h2>Show the math</h2>
       <p class="muted">Every number on these pages, how it is worked out, and the API calls it comes from.</p>
       <div id="math"></div>
+    </section>
+
+    <section id="view-print" class="view" hidden>
+      <h2>Print the call sheet</h2>
+      <p class="muted">Pick the parts of the buyer's call sheet to print and the order they come in, then open the PDF for the week's calls.</p>
+      <form id="print-form" class="panel">
+        <ol class="print-sections" id="print-sections"></ol>
+        <div class="form-row">
+          <button type="submit" class="primary">Open PDF</button>
+        </div>
+        <p id="print-status" class="muted small" role="status"></p>
+      </form>
     </section>
   </main>
   <div id="tooltip" class="tooltip" hidden></div>

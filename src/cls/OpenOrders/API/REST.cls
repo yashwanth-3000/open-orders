@@ -17,6 +17,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/po-review" Method="GET" Call="POReview"/>
   <Route Url="/po-review/refresh" Method="POST" Call="RefreshPOReview"/>
   <Route Url="/suppliers" Method="GET" Call="Suppliers"/>
+  <Route Url="/review/sheet" Method="GET" Call="ReviewSheet"/>
 </Routes>
 }
 
@@ -96,6 +97,39 @@ ClassMethod RefreshPOReview() As %Status
 ClassMethod Suppliers() As %Status
 {
     return ..Read("Suppliers")
+}
+
+/// GET /review/sheet?sections=summary,calls,shortages,notice,dock
+/// The buyer's call sheet for the week as a PDF. <var>sections</var> picks the parts and the order
+/// they print in; all of them, in this order, when it is left out.
+ClassMethod ReviewSheet() As %Status
+{
+    set sections = $zconvert($get(%request.Data("sections", 1)), "L")
+    set:sections="" sections = ##class(OpenOrders.Buying.Sheet).#SECTIONS
+    set known = $listfromstring(##class(OpenOrders.Buying.Sheet).#SECTIONS)
+    for i = 1:1:$length(sections, ",") {
+        if '$listfind(known, $piece(sections, ",", i)) {
+            return ..Reply(400, {"error": ("sections is a comma-separated list of: "_##class(OpenOrders.Buying.Sheet).#SECTIONS)})
+        }
+    }
+    if '##class(OpenOrders.Buying.Desk).BeginRead() {
+        return ..Reply(503, {"error": "the review is being rebuilt; try again in a few seconds"})
+    }
+    try {
+        set pdf = ##class(OpenOrders.Buying.Sheet).Build(sections)
+    } catch ex {
+        do ##class(OpenOrders.Buying.Desk).EndRead()
+        throw ex
+    }
+    do ##class(OpenOrders.Buying.Desk).EndRead()
+    set %response.ContentType = "application/pdf"
+    set %response.CharSet = ""
+    set %response.NoCharSetConvert = 1
+    do %response.SetHeader("Content-Disposition", "inline; filename=""call-sheet-"_##class(OpenOrders.Util.Dates).#ASOF_".pdf""")
+    for i = 1:32000:$length(pdf) {
+        write $extract(pdf, i, i + 31999)
+    }
+    return $$$OK
 }
 
 /// Answers with OpenOrders.Buying.Report's <var>method</var>, read while no review is being

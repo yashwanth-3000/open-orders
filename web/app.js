@@ -25,7 +25,15 @@
     Ask: "Not all used, but the line can no longer simply be changed: ask the supplier.",
     Keep: "Every unit still to come is used."
   };
-  var VIEWS = ["review", "shortages", "suppliers", "calls", "lots", "dock", "math"];
+  var VIEWS = ["review", "shortages", "suppliers", "calls", "lots", "dock", "math", "print"];
+  // The parts of the printable call sheet, in the order they print unless the reader moves them.
+  var SECTIONS = [
+    ["summary", "Summary: open value, not needed, and the lines per decision"],
+    ["calls", "Supplier calls: the lines to switch, stop, reduce or ask about"],
+    ["shortages", "Shortages: what covers them, and order-by dates"],
+    ["notice", "Supplier notice and on-time rate"],
+    ["dock", "Dock humidity: deliveries at risk and when to receive them"]
+  ];
   var NDASH = "\u2013", MIDDOT = "\u00b7", TIMES = "\u00d7", RSQUO = "\u2019", HELLIP = "\u2026";
 
   var state = {
@@ -101,6 +109,7 @@
     return fetch(path, { method: opts.method || "GET", headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
       .then(function (r) {
         if (r.status === 401) { signOut("Your login was not accepted. Sign in again."); throw new Error("not signed in"); }
+        if (opts.blob && r.ok) return r.blob();
         return r.text().then(function (t) {
           var body;
           try { body = t ? JSON.parse(t) : {}; } catch (e) { body = { error: r.status + " " + r.statusText }; }
@@ -176,7 +185,7 @@
     if (state.loaded[name]) return;
     state.loaded[name] = true;
     ({ review: loadReview, shortages: loadShortages, suppliers: loadSuppliers, calls: loadCalls, lots: loadLots,
-       dock: loadDock, math: loadMath })[name]();
+       dock: loadDock, math: loadMath, print: loadPrint })[name]();
   }
 
   function start() {
@@ -859,6 +868,39 @@
     }).catch(failed($("math")));
   }
 
+  // ---------------------------------------------------------------- print
+  // The list keeps the reader's order and ticks when the view loads again (after Review again).
+  function loadPrint() {
+    var list = $("print-sections");
+    if (list.children.length) return;
+    list.innerHTML = SECTIONS.map(function (sct) {
+      return "<li data-s='" + sct[0] + "'><label><input type='checkbox' checked> " + esc(sct[1]) + "</label>" +
+        "<button type='button' data-move='-1' aria-label='Move up'>\u2191</button><button type='button' data-move='1' aria-label='Move down'>\u2193</button></li>";
+    }).join("");
+  }
+  $("print-sections").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-move]"), list = $("print-sections");
+    if (!b) return;
+    var li = b.closest("li");
+    if (b.getAttribute("data-move") === "-1" && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling);
+    if (b.getAttribute("data-move") === "1" && li.nextElementSibling) list.insertBefore(li.nextElementSibling, li);
+    b.focus();
+  });
+  $("print-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var sections = Array.prototype.filter.call($("print-sections").children, function (li) { return li.querySelector("input").checked; })
+      .map(function (li) { return li.getAttribute("data-s"); });
+    if (!sections.length) { $("print-status").textContent = "Pick at least one part to print."; return; }
+    // Open the tab now, while the click still counts as the user's, then point it at the PDF.
+    var win = window.open("", "_blank");
+    $("print-status").textContent = "Building the PDF" + HELLIP;
+    api(OO + "/review/sheet?sections=" + sections.join(","), { blob: true })
+      .then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        if (win) { win.location = url; $("print-status").textContent = "Opened in a new tab."; }
+        else { $("print-status").innerHTML = "<a href='" + url + "' download='call-sheet-" + esc(state.asOf || "") + ".pdf'>Download the PDF</a>"; }
+      }).catch(function (e) { if (win) win.close(); $("print-status").textContent = "Could not build it: " + e.message; });
+  });
 
   // ---------------------------------------------------------------- go
   if (state.auth) start(); else signOut("");

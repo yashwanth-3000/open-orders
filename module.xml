@@ -7,6 +7,7 @@
       <Description>Buying desk for the Christmas rush on InterSystems Supply Chain Orchestrator: a keep, reduce, switch, stop or ask decision for every open purchase order line, the notice each supplier needs and order-by dates, approved substitutes, buyer calls as SCO Issues, next-expiring lot API, dock humidity alerts for deliveries, IRIS BI dashboard and a web page. Install into the SC namespace of SCO Community Edition 2026.1 (1.7.3).</Description>
       <Keywords>supply chain,SCO,purchase orders,suppliers,humidity,IRIS BI,embedded python</Keywords>
       <Packaging>module</Packaging>
+      <SystemRequirements Version="&gt;=2026.1" Interoperability="enabled"/>
       <SourcesRoot>src</SourcesRoot>
       <Resource Name="OpenOrders.PKG"/>
       <FileCopy Name="data/" Target="${mgrdir}openorders/data/"/>

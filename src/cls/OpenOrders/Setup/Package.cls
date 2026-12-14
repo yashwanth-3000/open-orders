@@ -1,6 +1,6 @@
 /// Installs Open Orders into a running SCO instance from its IPM package (module.xml). It does
-/// what the Docker build does before and around OpenOrders.Setup.Installer: fetches and
-/// verifies the contest dataset and turns on IRIS BI for /csp/sc. The
+/// what the Docker build does before and around OpenOrders.Setup.Installer: adds the Python
+/// packages, fetches and verifies the contest dataset, and turns on IRIS BI for /csp/sc. The
 /// weather comes from the recorded storm week, read in process (there is no replay container).
 Class OpenOrders.Setup.Package
 {
@@ -73,6 +73,7 @@ ClassMethod Setup(root As %String, loadData As %Boolean, parent As %Integer)
     use log
     try {
         write "Open Orders: installing from ", root, !
+        $$$ThrowOnError(..PythonPackages(root_"docker/requirements.txt"))
         $$$ThrowOnError(..FetchDataset(root_"docker/dataset.sha256", root_"dataset/"))
         $$$ThrowOnError(..EnableAnalytics())
         $$$ThrowOnError(##class(OpenOrders.Setup.Installer).Run(root, loadData, "file://"_root_"weather-replay/"))
@@ -83,6 +84,40 @@ ClassMethod Setup(root As %String, loadData As %Boolean, parent As %Integer)
     }
     close log
     set ^OpenOrders.Setup("install", "status") = sc
+}
+
+/// Adds the pinned, hash-checked wheels in <var>requirements</var> to IRIS's embedded Python,
+/// the same way the Dockerfile does. Skipped when they are already there.
+ClassMethod PythonPackages(requirements As %String) As %Status [ Language = python ]
+{
+    import iris, os, re, shutil, subprocess, sys
+    from importlib import metadata
+
+    wanted = {}
+    with open(requirements, encoding="utf-8") as f:
+        for line in f:
+            m = re.match(r"\s*([A-Za-z0-9_.-]+)==([^\s;]+)", line)
+            if m:
+                wanted[m.group(1)] = m.group(2)
+    def installed(name):
+        try:
+            return metadata.version(name)
+        except metadata.PackageNotFoundError:
+            return None
+    if all(installed(n) == v for n, v in wanted.items()):
+        print("Python packages already there:", ", ".join(f"{n} {v}" for n, v in wanted.items()))
+        return iris.cls("%SYSTEM.Status").OK()
+    target = os.path.join(iris.cls("%Library.File").ManagerDirectory(), "python")
+    python = shutil.which("python3") or shutil.which("python")
+    if not python:
+        return iris.cls("%SYSTEM.Status").Error(5001, "python3 with pip is needed to add " + ", ".join(wanted))
+    run = subprocess.run([python, "-m", "pip", "install", "--no-cache-dir", "--require-hashes", "--no-deps",
+                          "--only-binary=:all:", "--upgrade", "--target", target, "-r", requirements],
+                         capture_output=True, text=True, timeout=600)
+    print(run.stdout[-2000:])
+    if run.returncode != 0:
+        return iris.cls("%SYSTEM.Status").Error(5001, "pip failed: " + run.stderr[-500:])
+    return iris.cls("%SYSTEM.Status").OK()
 }
 
 /// Downloads the contest CSV files listed in <var>sums</var> ("sha256  file" per line) at the

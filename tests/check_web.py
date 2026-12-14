@@ -53,6 +53,11 @@ for name in re.findall(r'"(\w+)"', kpis):
     calls += [f"/api/SC/scbi/v1/kpi/definitions/{name}", f"/api/SC/scbi/v1/kpi/values/{name}"]
 bad = [c for c in calls if fetch(c)[0] != 200]
 check(f"API calls the page makes ({len(calls)})", bad, [])
+for sections in ("", "?sections=dock,calls,summary"):
+    status, ctype, body = fetch("/api/openorders/v1/review/sheet" + sections)
+    check(f"call sheet PDF{' (' + sections[10:] + ')' if sections else ''}",
+          (status, ctype, body[:4]), (200, "application/pdf", b"%PDF"))
+check("call sheet refuses an unknown section", fetch("/api/openorders/v1/review/sheet?sections=summary,weather")[0], 400)
 check("review again answers", fetch("/api/openorders/v1/po-review/refresh", method="POST")[0], 200)
 
 print()

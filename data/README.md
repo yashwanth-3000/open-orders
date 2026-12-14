@@ -20,3 +20,10 @@ The substitutes, and why they are approved:
 | Office Party Sharing Tray | 3 packs of Gingerbread Cookies | 3 packs of Butter Sugar Cookies | As above |
 
 Gingerbread is the point of the Gingerbread House Kit Basket, so it has no substitute.
+
+## Weather
+
+`../weather-replay/harrisburg-2025-12-16.json` is hourly weather for Harrisburg, PA, 16-22 Dec 2025,
+from the [Open-Meteo](https://open-meteo.com/) historical weather API, used under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app replays it as a storm week when no
+live forecast is fetched.

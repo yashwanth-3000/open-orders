@@ -2,6 +2,12 @@
 
 **The buying desk for the holiday rush, built on InterSystems Supply Chain Orchestrator.**
 
+**TL;DR** Open Orders reviews every open purchase order line against what the stores will actually
+use by 31 January. Of $537,557 still on order, $444,091 is not needed in time. It says which of the
+343 lines to keep, cut, stop or switch to a part that runs short, and puts the buyer's calls into
+SCO as Issues. It also measures how much notice each supplier really needs to deliver on time.
+One `docker compose up -d --build` installs it all.
+
 CrunchCo has 343 purchase order lines open with its six suppliers, worth $537,557. Open Orders
 reads them from SCO and projects every part day by day through January. It compares what is on
 order with what the store orders and the forecast actually use. Then it gives the buyer one decision
@@ -33,6 +39,18 @@ What the review finds in the contest data (snapshot day Fri 11 Dec 2026, horizon
   one day's notice; Ribbon & Box needs only 3 days. The review knows each supplier's notice and
   gives an order-by date for every short week.
 
+What it does that SCO alone does not:
+
+- **A decision per purchase order line.** Not a list of late orders, but keep, reduce, stop, switch
+  or ask, each with the reason and the dollars.
+- **Switch instead of buy.** Lines nobody needs are turned into the parts that run short, with the
+  same supplier and the same spend, so the shortage is covered without a new purchase order.
+- **Notice, measured.** Each supplier's on-time rate by how many days' notice it was given, from
+  its own delivery history, and the notice it needs to reach 90%.
+- **Calls kept in step.** One SCO Issue per supplier call. A re-review updates them, and a call a
+  person closed stays closed, with their note.
+- **A call sheet to print.** The week's calls as a PDF with a box to tick on every line.
+
 ![Review view: $444,091 of open purchase orders is not needed by 31 Jan; decision tiles and SCO's KPIs with their status](docs/images/review.png)
 
 | Parts that run short, and the substitutes used | How much notice each supplier needs |
@@ -43,7 +61,8 @@ What the review finds in the contest data (snapshot day Fri 11 Dec 2026, horizon
 
 ## Quick start
 
-You need Docker (Docker Desktop, colima or Linux Docker) and about 6 GB of free memory.
+You need Docker (Docker Desktop, colima or Linux Docker) and about 6 GB of free memory. With
+colima, clone under your home folder, because colima shares only `$HOME` with its VM.
 
 ```bash
 git clone https://github.com/yashwanth-3000/open-orders.git
@@ -89,8 +108,14 @@ python3 tests/check_web.py
 python3 tests/check_bi_views.py dataset
 ```
 
+`check_web.py` takes the web address first if it is not http://localhost:52773, for example
+`python3 tests/check_web.py http://localhost:52774`; the other scripts take it after the dataset.
+
+The checks write to SCO, as a user would: they review again, refresh the forecast, and close and
+reopen one Issue. Run them on a test instance, not on data you care about.
+
 Each script prints one `PASS`/`FAIL` line per check and ends with `All checks passed`. The
-checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page 12, BI views 24.
+checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page and call sheet 15, BI views 24.
 
 ### Or install with IPM
 
@@ -129,7 +154,7 @@ and the checks above pass when given the instance's address as a second argument
 
 1. Open the **web page** and sign in. **Review** shows the open value nobody needs by 31 Jan, the
    decision tiles and the SCO KPIs. Click a supplier's bar to see its lines, each with what to do
-   and why ("Order 583 Gingerbread Cookies (10 ct) instead").
+   and why ("Order 583 Gingerbread Cookies (10 ct) on this line instead of 420 Honey Roasted Cashews").
 2. Open **Shortages**. Week by week it shows what is needed, what arrives, what is short, which
    switches and substitutes cover it, and the last day to order from each supplier if a switch
    falls through.
@@ -142,6 +167,8 @@ and the checks above pass when given the instance's address as a second argument
    which deliveries arrive into it, which parts on board are over their limit, and the first
    safe hour to receive them.
 6. Open **Show the math** for how each number is worked out and the API calls behind it.
+7. Open **Print**. Pick the sections of the buyer's call sheet and their order, then open the PDF
+   for the week's calls: one sheet per supplier, with a box to tick on every line.
 
 ## The four contest tasks
 
@@ -170,7 +197,8 @@ winter air at 90% can be dry on the dock, while mild wet air before a storm turn
 review computes the dock humidity hour by hour with the Magnus formula. A delivery is at risk when
 the dock goes above the limit of a part it carries while it waits. In the storm week 7 deliveries
 are at risk and the dock reaches 92%. The weather comes from a recorded storm week (default), or
-live from Open-Meteo with `WEATHER_MODE=live docker compose up -d`.
+live from Open-Meteo with `WEATHER_MODE=live docker compose up -d`. Weather data by
+[Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## The review and its decisions
 
@@ -216,19 +244,28 @@ day by day from the snapshot day to 31 Jan 2027.
 | `GET /api/openorders/v1/po-review` | summary, every part's projection, the substitutes used, per-supplier totals and every open line with its decision and reason |
 | `POST /api/openorders/v1/po-review/refresh` | reviews again and brings the Issues in step |
 | `GET /api/openorders/v1/suppliers` | on-time rate by days of notice and the notice each supplier needs |
+| `GET /api/openorders/v1/review/sheet?sections=` | the buyer's call sheet as PDF: summary, calls, shortages, notice, dock, in the order given |
 | `GET /api/openorders/v1/lots/next/{item}` | the next lot to ship, the lots skipped and why |
 | `GET /api/openorders/v1/humidity` | dock humidity hour by hour and every delivery due in the next 4 days with its risk |
 | `POST /api/openorders/v1/humidity/refresh` | fetches the forecast now and brings the Issues in step |
 
 ## Bonus points
 
-| Bonus | What we did |
-|---|---|
-| Docker | One `docker compose up -d --build` from a clean clone. The dataset is fetched at a pinned commit and checksum-verified, not committed. |
-| Embedded Python | The projection, review, supplier notice, dock humidity physics and Issue sync are all `[Language = python]` methods running inside IRIS. |
-| Build your own dataset | `data/`: the receiving dock, a humidity limit per part, and the approved substitutes, loaded into SCO's own bill of materials. These are made up for this project and labelled as ours; see [data/README.md](data/README.md). Also `weather-replay/`: a recorded storm week (Open-Meteo archive for Harrisburg PA, 16-22 Dec 2025). |
-| BI visualization (Tableau) | SQL views in the schema `OpenOrders_BI` (supplier shipments with their notice, on-time by notice and the notice each supplier needs, every PO line with its decision, order-by dates, part weeks, substitutes, dock arrivals, buyer calls), read live by Tableau Desktop over JDBC with the driver inside the SCO image. Connection steps and the report "pick a supplier, see how much notice it needs and its open lines, decide what to say on the call": [bi/README.md](bi/README.md). |
-| IPM | `module.xml`: `zpm "install open-orders"` installs the whole application into SCO's SC namespace: classes, web page, REST API, cubes, KPIs, dashboard, production hosts and the dataset. Tested on a fresh SCO 1.7.3 container with IPM 0.10.11, where every check passes. |
+| Bonus Title | Proof | Added |
+|---|---|---|
+| Complete the Survey | Filled in by the author. | |
+| Build Your Own Dataset | `data/`: the receiving dock, a humidity limit per part, and the approved substitutes, loaded into SCO's own bill of materials. Made up for this project and labelled as ours; see [data/README.md](data/README.md). Also `weather-replay/`: a recorded storm week (Open-Meteo archive for Harrisburg PA, 16-22 Dec 2025, CC BY 4.0). | + |
+| Docker Container Usage | One `docker compose up -d --build` from a clean clone. The dataset is fetched at a pinned commit and checksum-verified, not committed. | + |
+| IPM Package Deployment | `module.xml`: `zpm "install open-orders"` installs the whole application into SCO's SC namespace: classes, web page, REST API, cubes, KPIs, dashboard, production hosts and the dataset. Tested on a fresh SCO 1.7.3 container with IPM 0.10.11, where every check passes. | + |
+| Online Demo | | |
+| Embedded Python | The projection, review, supplier notice, dock humidity physics, Issue sync and the call sheet PDF are all `[Language = python]` methods running inside IRIS. | + |
+| Business Intelligence Visualization | IRIS BI: six cubes, eight SCO Business KPIs and the dashboard *Inbound Desk*. Tableau: SQL views in the schema `OpenOrders_BI` (supplier shipments with their notice, on-time by notice and the notice each supplier needs, every PO line with its decision, order-by dates, part weeks, substitutes, dock arrivals, buyer calls), read live over JDBC with the driver inside the SCO image, and the report "pick a supplier, see how much notice it needs and its open lines, decide what to say on the call": [bi/README.md](bi/README.md). | + |
+| Implement InterSystems Community Idea | [DPI-I-282](https://ideas.intersystems.com/ideas/DPI-I-282), "organize widgets on a list, then print". The Print view lets the buyer pick the call sheet's sections and their order, then builds a PDF to work through on the phone: one sheet per supplier, a box to tick on every line (fpdf2, inside IRIS). | + |
+| Find a bug in Supply Chain Orchestrator (first) | | |
+| Find a bug in Supply Chain Orchestrator (second) | | |
+| First Article on Developer Community | | |
+| Second Article On DC | | |
+| Video | | |
 
 ## Project layout
 
