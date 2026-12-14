@@ -124,10 +124,10 @@ ClassMethod Run() As %String [ Language = python ]
                            f"Due {l['wanted']:%d %b}, for the shortage from {t['neededBy']:%d %b}. ")
             if l["worstArrival"] > t["neededBy"]:
                 t["atRisk"] += take
-                l["reason"] += (f"With {days} days' notice {who} has been up to {late} days late, which would miss it: "
+                l["reason"] += (f"With {days} days' notice {who} has been up to {late} day{'s' if late != 1 else ''} late, which would miss it: "
                                 f"confirm the date with them.")
             elif late:
-                l["reason"] += (f"Even {late} days late, the worst {who} has been with {days} days' notice, "
+                l["reason"] += (f"Even {late} day{'s' if late != 1 else ''} late, the worst {who} has been with {days} days' notice, "
                                 f"it is in time.")
             else:
                 l["reason"] += f"{who} has never been late with {days} days' notice."

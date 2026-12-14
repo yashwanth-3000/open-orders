@@ -60,7 +60,8 @@ ClassMethod Raise() As %String [ Language = python ]
             if c["Switch"]:
                 bits.append(f"switch {c['Switch']}" + (f" to {targets}" if targets else ""))
             if c["Stop"]:
-                bits.append(f"stop {c['Stop']} (${c['stopValue']:,.0f})")
+                # Whole dollars rounded half up, as the web page and the call sheet show them.
+                bits.append(f"stop {c['Stop']} (${int(c['stopValue'] + 0.5):,})")
             if c["Reduce"]:
                 bits.append(f"reduce {c['Reduce']}")
             if c["Ask"]:
@@ -68,8 +69,7 @@ ClassMethod Raise() As %String [ Language = python ]
             return f"Call {name}: " + ", ".join(bits)
         to = sorted(c["to"])
         wanted[f"{prefix}SUPPLIER-{supplier}"] = {
-            "description": fit(say(" and ".join(to), f"ask about {c['Ask']} due to ship"),
-                               say(" and ".join(to), f"ask about {c['Ask']}"),
+            "description": fit(say(" and ".join(to), f"ask about {c['Ask']}"),
                                say(" and ".join(t.split()[-1] for t in to), f"ask about {c['Ask']}"),
                                say("", f"ask about {c['Ask']}")),
             "triggerType": "externalEvent", "impactedObjectType": "Supplier", "impactedObjectId": supplier,

@@ -110,14 +110,27 @@
         });
       });
   }
+  // Shows a load error. For a whole view the message goes above its content, which is kept, so the
+  // view can still be drawn once the next load works; anything else is replaced by the message.
   function failed(where) {
     return function (e) {
       if (e.message === "not signed in") return;
-      where.innerHTML = "<p class='error'>Could not load this: " + esc(e.message) + "</p>";
+      var msg = "Could not load this: " + e.message;
+      if (where.classList.contains("view")) {
+        var p = where.querySelector(":scope > p.load-error");
+        if (!p) { p = document.createElement("p"); p.className = "error load-error"; where.insertBefore(p, where.firstChild); }
+        p.textContent = msg;
+        state.loaded[where.id.replace("view-", "")] = false;
+        return;
+      }
+      where.innerHTML = "<p class='error'>" + esc(msg) + "</p>";
     };
   }
   function review() {
-    if (!state.review) state.review = api(OO + "/po-review");
+    if (!state.review) {
+      // A failed load is forgotten, so the next view or retry asks again instead of reusing the error.
+      state.review = api(OO + "/po-review").catch(function (e) { state.review = null; throw e; });
+    }
     return state.review;
   }
   function supplierNotice() {
@@ -177,6 +190,17 @@
   }
 
   // ---------------------------------------------------------------- KPIs
+  // SCO rounds a percentage KPI's value; the status is judged on the exact share when SCO gives
+  // the numerator and denominator, so 89.5% is not called "On target" against a 90% threshold.
+  function kpiExact(v) {
+    var d = v.details;
+    return d && Number(d.baseValue) > 0 ? 100 * Number(d.rawValue) / Number(d.baseValue) : v.value;
+  }
+  function pctText(v) {
+    if (v == null) return NDASH;
+    var r = Math.round(Number(v) * 10) / 10;
+    return num(r, r % 1 ? 1 : 0) + "%";
+  }
   function kpiStatus(def, value) {
     var watch = Number(def.watchingThreshold), warn = Number(def.warningThreshold);
     if (value == null || watch === warn) return { cls: "none", text: "No threshold" };
@@ -195,7 +219,7 @@
     return Promise.all([api(SCO_BI + "/kpi/definitions/" + name), api(SCO_BI + "/kpi/values/" + name)]).then(function (r) {
       var def = r[0], v = (r[1].values || [])[0] || {};
       var pct = def.deepseeKpiSpec && def.deepseeKpiSpec.valueType === "percentage";
-      var st = kpiStatus(def, v.value);
+      var st = kpiStatus(def, pct ? kpiExact(v) : v.value);
       var detail = pct && v.details ? num(v.details.rawValue) + " of " + num(v.details.baseValue) : "";
       return "<div class='kpi' title='" + esc(def.description) + "'><div class='label'>" + esc(def.label) + "</div>" +
         "<div class='value'>" + kpiValue(name, def, v.value) + "</div>" +
@@ -210,6 +234,8 @@
   function loadReview() {
     Promise.all(KPIS.map(kpiCard)).then(function (cards) { $("kpis").innerHTML = cards.join(""); });
     review().then(function (r) {
+      var stale = $("view-review").querySelector(":scope > p.load-error");
+      if (stale) stale.remove();
       var s = r.summary, lines = r.lines;
       var unneeded = sum(lines, "unneededValue"), open = sum(lines, "openValue");
       $("hero-number").textContent = usd(unneeded);
@@ -329,7 +355,7 @@
     });
     var rows = list.slice(0, state.lineLimit).map(function (l) {
       var extra = l.decision === "Switch" ? "<span class='sub'>" + num(l.noticeDays) + " days" + RSQUO + " notice " + MIDDOT +
-        " arrives by " + dayName(l.worstArrival, false) + " even at its worst</span>" : "";
+        " at worst arrives " + dayName(l.worstArrival, false) + "</span>" : "";
       return [esc(lineNo(l)), esc(l.supplier), esc(l.name), dayName(l.requestedDelivery) + "<span class='sub'>ships " + dayName(l.requestShipDate, false) + "</span>",
         num(l.openQty), usd(l.openValue), usd(l.unneededValue), dec(l.decision),
         "<b>" + lineAction(l) + "</b>" + extra + "<span class='sub'>" + esc(l.reason) + "</span>"];
@@ -494,8 +520,8 @@
       var def = res[0], vals = res[1].values.slice().sort(function (a, b) { return b.value - a.value; });
       drawOnTime(def, vals);
       var row = function (v) {
-        var st = kpiStatus(def, v.value);
-        return [esc(v.label), num(v.details.rawValue), num(v.details.baseValue), num(v.value) + "%", "<span class='status " + st.cls + "'><i></i>" + st.text + "</span>"];
+        var st = kpiStatus(def, kpiExact(v));
+        return [esc(v.label), num(v.details.rawValue), num(v.details.baseValue), pctText(kpiExact(v)), "<span class='status " + st.cls + "'><i></i>" + st.text + "</span>"];
       };
       var head = [{ label: "On time", num: 1 }, { label: "Delivered", num: 1 }, { label: "Rate", num: 1 }, "Status"];
       $("ontime-table").innerHTML = table(["Supplier"].concat(head), vals.map(row));
@@ -546,17 +572,19 @@
         "' y='" + (H - 6) + "' text-anchor='" + (t === 0 && narrow ? "start" : "middle") + "'>" + t + "%</text>";
     });
     vals.forEach(function (v, i) {
-      var y = i * rowH + (narrow ? 18 : 5), st = kpiStatus(def, v.value);
+      var y = i * rowH + (narrow ? 18 : 5), st = kpiStatus(def, kpiExact(v));
       svg += (narrow ? "<text class='name' x='0' y='" + (y - 4) + "'>" + esc(v.label) + "</text>"
                      : "<text class='name' x='" + (left - 8) + "' y='" + (y + 14) + "' text-anchor='end'>" + esc(v.label) + "</text>") +
         "<rect x='" + left + "' y='" + y + "' width='" + (x(v.value) - left) + "' height='" + barH + "' fill='" +
         (st.cls === "ok" ? "var(--accent)" : st.cls === "watch" ? "var(--warning)" : "var(--critical)") + "'/>" +
-        "<text class='value-label' x='" + (x(v.value) + 4) + "' y='" + (y + 14) + "'>" + num(v.value) + "%</text>";
+        "<text class='value-label' x='" + (x(v.value) + 4) + "' y='" + (y + 14) + "'>" + pctText(kpiExact(v)) + "</text>";
     });
-    [def.watchingThreshold, def.warningThreshold].forEach(function (t) {
+    // Thresholds come from SCO's KPI definition; Number() keeps anything else out of the page.
+    var watchAt = Number(def.watchingThreshold), warnAt = Number(def.warningThreshold);
+    [watchAt, warnAt].forEach(function (t) {
       svg += "<line class='ref' x1='" + x(t) + "' x2='" + x(t) + "' y1='0' y2='" + (H - 20) + "'/>";
     });
-    box.innerHTML = svg + "</svg><p class='small muted'>On target from " + def.watchingThreshold + "%, act below " + def.warningThreshold +
+    box.innerHTML = svg + "</svg><p class='small muted'>On target from " + num(watchAt) + "%, act below " + num(warnAt) +
       "%. Bars: navy on target, amber watch, red act.</p>";
   }
 
@@ -573,9 +601,9 @@
       var h = "";
       GROUPS.forEach(function (g) {
         var list = mine.filter(function (i) { return i.uid.indexOf(g[0]) === 0; }).sort(function (a, b) {
-          return (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || a.severity - b.severity || a.urgency - b.urgency;
+          return (a.status === "closed" ? 1 : 0) - (b.status === "closed" ? 1 : 0) || a.severity - b.severity || a.urgency - b.urgency;
         });
-        var open = list.filter(function (i) { return i.status === "open"; }).length;
+        var open = list.filter(function (i) { return i.status !== "closed"; }).length;
         h += "<section class='call-group'><h3>" + esc(g[1]) + " <span class='badge'>" + open + " open of " + list.length + "</span></h3>" +
           "<p class='muted small'>" + esc(g[2]) + "</p>";
         if (!list.length) h += "<p class='muted'>None.</p>";
@@ -599,7 +627,7 @@
     }).catch(failed(box));
   }
   function callCard(i, r) {
-    var closed = i.status !== "open", detail = "";
+    var closed = i.status === "closed", detail = "";
     if (i.uid.indexOf("BUY-SUPPLIER-") === 0) {
       var lines = r.lines.filter(function (l) { return l.supplierId === i.impactedObjectId && l.decision !== "Keep"; })
         .sort(function (a, b) { return DECISIONS.indexOf(a.decision) - DECISIONS.indexOf(b.decision) || (a.requestShipDate < b.requestShipDate ? -1 : 1); });
@@ -690,8 +718,9 @@
   function loadDock() {
     api(OO + "/humidity").then(function (d) {
       var risk = d.deliveries.filter(function (x) { return x.atRisk; });
-      $("dock-intro").textContent = d.dock.name + ", kept at " + num(d.dock.tempC) + " " + "\u00b0C. Forecast " + hourName(d.from) + " to " +
-        hourName(d.to) + " " + MIDDOT + " source: " + (d.source || "none yet") + ". " + d.rule + ".";
+      $("dock-intro").innerHTML = esc(d.dock.name + ", kept at " + num(d.dock.tempC) + " " + "\u00b0C. Forecast " + hourName(d.from) + " to " +
+        hourName(d.to) + " " + MIDDOT + " source: " + (d.source || "none yet") + ". " + d.rule + ".") +
+        " Weather data by <a href='https://open-meteo.com/' target='_blank' rel='noopener'>Open-Meteo.com</a>, CC BY 4.0.";
       drawDock(d);
       $("dock-risk").innerHTML = "<p class='muted small'>" + risk.length + " of " + d.deliveries.length + " deliveries due in the window are at risk.</p>" +
         table(["Due", "Supplier", { label: "Dock peak", num: 1 }, "Parts over their limit", { label: "Units at risk", num: 1 }, "Receive from", "SCO Issue"],
@@ -829,6 +858,7 @@
         "<details><summary>Notice rule as JSON</summary><pre>" + esc(JSON.stringify({ rule: n.rule, suppliers: n.suppliers }, null, 2)) + "</pre></details></div>";
     }).catch(failed($("math")));
   }
+
 
   // ---------------------------------------------------------------- go
   if (state.auth) start(); else signOut("");
