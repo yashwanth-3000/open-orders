@@ -57,6 +57,7 @@ ClassMethod Humidity() As %Status
 /// for its next scheduled run. The refresh runs in the production; GET /humidity shows the result.
 ClassMethod RefreshHumidity() As %Status
 {
+    if '$system.Security.Check("SC_Data_API", "WRITE") return ..Reply(403, {"error": "a forecast refresh needs SC_Data_API:WRITE, the right to change SCO data"})
     $$$ThrowOnError(##class(Ens.Director).CreateBusinessService("OpenOrders.Weather.PollService", .service))
     $$$ThrowOnError(service.ProcessInput(##class(Ens.StringContainer).%New()))
     return ..Reply(202, {"status": "refresh started", "check": "/api/openorders/v1/humidity"})
@@ -71,7 +72,7 @@ ClassMethod POReview() As %Status
     if (decision '= "") && ($listfind($listbuild("Keep", "Reduce", "Stop", "Switch", "Ask"), decision) = 0) {
         return ..Reply(400, {"error": "decision must be Keep, Reduce, Stop, Switch or Ask"})
     }
-    return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Report).Build(decision, supplier)))
+    return ..Read("Build", decision, supplier)
 }
 
 /// POST /po-review/refresh
@@ -79,7 +80,14 @@ ClassMethod POReview() As %Status
 /// Issues in step. The production does the same every hour.
 ClassMethod RefreshPOReview() As %Status
 {
-    return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Desk).Refresh()))
+    if '$system.Security.Check("SC_Data_API", "WRITE") return ..Reply(403, {"error": "reviewing again needs SC_Data_API:WRITE, the right to change SCO data"})
+    try {
+        set result = ##class(OpenOrders.Buying.Desk).Refresh(5)
+    } catch ex {
+        if ex.Name = "Busy" return ..Reply(409, {"error": "another review is running; try again in a minute"})
+        throw ex
+    }
+    return ..Reply(200, {}.%FromJSON(result))
 }
 
 /// GET /suppliers
@@ -87,12 +95,41 @@ ClassMethod RefreshPOReview() As %Status
 /// and for every shortage week the last day to place a new order with each supplier.
 ClassMethod Suppliers() As %Status
 {
-    return ..Reply(200, {}.%FromJSON(##class(OpenOrders.Buying.Report).Suppliers()))
+    return ..Read("Suppliers")
+}
+
+/// Answers with OpenOrders.Buying.Report's <var>method</var>, read while no review is being
+/// written, or 503 if a review takes longer than half a minute.
+ClassMethod Read(method As %String, args...) As %Status
+{
+    if '##class(OpenOrders.Buying.Desk).BeginRead() {
+        return ..Reply(503, {"error": "the review is being rebuilt; try again in a few seconds"})
+    }
+    try {
+        set json = $classmethod("OpenOrders.Buying.Report", method, args...)
+    } catch ex {
+        do ##class(OpenOrders.Buying.Desk).EndRead()
+        throw ex
+    }
+    do ##class(OpenOrders.Buying.Desk).EndRead()
+    return ..Reply(200, {}.%FromJSON(json))
+}
+
+/// The web application lets any signed-in user read SCO's tables (it grants %DB_SC), so the
+/// right to use this API is checked here, the same one SCO's data API asks for: SC_Data_API:READ.
+/// Endpoints that change SCO data check SC_Data_API:WRITE themselves.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    if (pMethod '= "OPTIONS") && '$system.Security.Check("SC_Data_API", "READ") {
+        set pContinue = 0
+        do ..Reply(403, {"error": "this API needs SC_Data_API:READ, the right to read SCO data"})
+    }
+    return $$$OK
 }
 
 ClassMethod Reply(status As %Integer, body As %DynamicObject) As %Status
 {
-    set %response.Status = status_" "_$case(status, 200: "OK", 202: "Accepted", 400: "Bad Request", 404: "Not Found", : "Error")
+    set %response.Status = status_" "_$case(status, 200: "OK", 202: "Accepted", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 503: "Service Unavailable", : "Error")
     write body.%ToJSON()
     return $$$OK
 }
