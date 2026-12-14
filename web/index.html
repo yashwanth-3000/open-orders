@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="iso-8859-1"><!-- IRIS serves static pages as ISO-8859-1; the files are plain ASCII -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Orders &middot; inbound buying desk</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<section id="signin" class="signin" hidden>
+  <form id="signin-form" class="signin-card">
+    <p class="eyebrow">CrunchCo inbound desk</p>
+    <h1>Open Orders</h1>
+    <p class="muted">Every open purchase order line checked against what the baskets need up to 31 January.
+      Sign in with your Supply Chain Orchestrator login.</p>
+    <label>User <input name="user" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="primary">Sign in</button>
+    <p id="signin-error" class="error" role="alert"></p>
+    <p class="muted small">Your login stays in this browser tab and is forgotten when the tab closes.</p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="bar">
+    <div class="bar-inner">
+      <div class="brand">
+        <strong>Open Orders</strong>
+        <span id="asof"></span>
+      </div>
+      <div class="actions">
+        <button id="review-again" class="on-dark" title="Review the open purchase orders again from the current SCO data">Review again</button>
+        <button id="signout" class="on-dark quiet">Sign out</button>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#review">Review</a>
+      <a href="#shortages">Shortages</a>
+      <a href="#suppliers">Suppliers</a>
+      <a href="#calls">Calls</a>
+      <a href="#lots">Lots</a>
+      <a href="#dock">Dock humidity</a>
+      <a href="#math">Show the math</a>
+    </nav>
+  </header>
+  <p id="flash" class="flash" role="status" hidden></p>
+
+  <main>
+    <section id="view-review" class="view">
+      <div class="hero">
+        <div class="hero-figure">
+          <span class="hero-number" id="hero-number"></span>
+          <span class="hero-text" id="hero-text"></span>
+        </div>
+        <div class="hero-side" id="hero-side"></div>
+      </div>
+      <div class="decision-strip" id="decision-strip"></div>
+
+      <h2>SCO KPIs</h2>
+      <p class="muted small">Read live from SCO's KPI API (<code>/api/SC/scbi/v1/kpi/values</code>). The status follows each KPI's own watching and warning thresholds.</p>
+      <div class="kpis" id="kpis"></div>
+
+      <h2>Open value by decision, per supplier</h2>
+      <p class="muted small">Value still to come on each supplier's open lines, split by what to do with it. Click a segment to list those lines below.</p>
+      <div class="panel chart-panel">
+        <div class="legend" id="supplier-legend"></div>
+        <div class="chart" id="supplier-stack"></div>
+        <details class="table-view"><summary>Table view</summary><div id="supplier-stack-table"></div></details>
+      </div>
+
+      <h2 id="lines-title">Purchase order lines</h2>
+      <div class="filters">
+        <div class="chips" id="decision-chips" role="group" aria-label="Decision"></div>
+        <label class="inline">Supplier <select id="supplier-filter"></select></label>
+        <input id="line-search" type="search" placeholder="Part or order" aria-label="Filter by part or order">
+      </div>
+      <div id="lines"></div>
+    </section>
+
+    <section id="view-shortages" class="view" hidden>
+      <h2>Parts that run short</h2>
+      <p class="muted" id="short-intro"></p>
+      <div id="short-parts"></div>
+
+      <h2>Approved substitutes used</h2>
+      <p class="muted small">Baskets that may take another part in place of a short one take it only from lots that would otherwise be written off unused.</p>
+      <div id="substitutes"></div>
+
+      <h2>How each shortage week is covered</h2>
+      <p class="muted small">Lines that would be stopped are switched to the short part, earliest week first. A line is "at risk" if its supplier, as late as it has been with that much notice, would miss the week.</p>
+      <div id="coverage"></div>
+
+      <h2>Order-by dates</h2>
+      <p class="muted small">If a switch falls through: the last day to place a new order with each supplier, at the notice it needs, for each shortage week. The latest date in each row is marked.</p>
+      <div id="order-by"></div>
+
+      <h2>Every part to 31 January</h2>
+      <div id="all-parts"></div>
+    </section>
+
+    <section id="view-suppliers" class="view" hidden>
+      <h2>How much notice each supplier needs</h2>
+      <p class="muted" id="notice-intro"></p>
+      <div class="legend" id="notice-legend"></div>
+      <div class="notice-grid" id="notice-grid"></div>
+      <div id="notice-table"></div>
+
+      <h2>Supplier on-time delivery</h2>
+      <p class="muted small">SCO KPI <code>SupplierOnTimeDelivery</code>: delivered shipments that arrived on or before the requested day. Dashed lines mark the KPI's thresholds.</p>
+      <div class="panel chart-panel">
+        <div class="chart" id="ontime-chart"></div>
+        <details class="table-view"><summary>Table view</summary><div id="ontime-table"></div></details>
+      </div>
+      <h3>The same KPI by notice given</h3>
+      <div id="ontime-notice"></div>
+    </section>
+
+    <section id="view-calls" class="view" hidden>
+      <h2>The buyer's calls</h2>
+      <p class="muted">Each call is an Issue in SCO, listed straight from SCO's Issue API. Marking one done closes it in SCO with your note;
+        reviewing again keeps it closed until the review asks for something different.</p>
+      <div id="calls"></div>
+    </section>
+
+    <section id="view-lots" class="view" hidden>
+      <h2>Next lot to ship</h2>
+      <p class="muted">The in-stock lot of an item that ships next (first expiring first out), and why each lot that expires sooner was passed over.</p>
+      <form id="lot-form" class="panel form-row">
+        <label>Item <select name="item" required></select></label>
+        <label>Ship date <input name="shipDate" type="date" required></label>
+        <label>Min days left <input name="minDays" type="number" min="0" max="999" value="21" required></label>
+        <label>Quantity <input name="quantity" type="number" min="0" placeholder="any"></label>
+        <button type="submit" class="primary">Find lot</button>
+      </form>
+      <div id="lot-result"></div>
+    </section>
+
+    <section id="view-dock" class="view" hidden>
+      <h2>Receiving dock humidity</h2>
+      <p class="muted" id="dock-intro"></p>
+      <div class="panel chart-panel">
+        <div class="legend" id="dock-legend"></div>
+        <div class="chart" id="dock-chart"></div>
+        <details class="table-view"><summary>Table view</summary><div id="dock-table"></div></details>
+      </div>
+      <h2>Deliveries at risk</h2>
+      <div id="dock-risk"></div>
+      <h2>Dock Issues in SCO</h2>
+      <div id="dock-issues"></div>
+      <p><button id="dock-refresh">Fetch the forecast now</button></p>
+    </section>
+
+    <section id="view-math" class="view" hidden>
+      <h2>Show the math</h2>
+      <p class="muted">Every number on these pages, how it is worked out, and the API calls it comes from.</p>
+      <div id="math"></div>
+    </section>
+  </main>
+  <div id="tooltip" class="tooltip" hidden></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

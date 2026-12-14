@@ -1,4 +1,4 @@
-/// Registers the Open Orders web applications (REST API now; the web page later).
+/// Registers the Open Orders web applications: the REST API and the web page that uses it.
 Class OpenOrders.Setup.WebApps
 {
 
@@ -13,7 +13,19 @@ ClassMethod Run() As %Status
     set p("MatchRoles") = ":%DB_SC"
     set p("Enabled") = 1
     set p("Description") = "Open Orders REST API"
-    return ..Save("/api/openorders/v1", .p)
+    $$$ThrowOnError(..Save("/api/openorders/v1", .p))
+
+    // The page is static files only and holds no data. Every number it shows comes from the
+    // password-protected APIs (this project's and SCO's), called with the login typed into it.
+    kill p
+    set p("Path") = "/opt/openorders/web/"
+    set p("NameSpace") = "SC"
+    set p("AutheEnabled") = 64          // unauthenticated: anyone may load the page, not the data
+    set p("ServeFiles") = 1
+    set p("ServeFilesTimeout") = 0      // no browser caching, so a new build shows at once
+    set p("Enabled") = 1
+    set p("Description") = "Open Orders web page"
+    return ..Save("/openorders", .p)
 }
 
 ClassMethod Save(name As %String, ByRef props) As %Status
