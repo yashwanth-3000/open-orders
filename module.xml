@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="open-orders.ZPM">
+    <Module>
+      <Name>open-orders</Name>
+      <Version>1.0.0</Version>
+      <Description>Buying desk for the Christmas rush on InterSystems Supply Chain Orchestrator: a keep, reduce, switch, stop or ask decision for every open purchase order line, the notice each supplier needs and order-by dates, approved substitutes, buyer calls as SCO Issues, next-expiring lot API, dock humidity alerts for deliveries, IRIS BI dashboard and a web page. Install into the SC namespace of SCO Community Edition 2026.1 (1.7.3).</Description>
+      <Keywords>supply chain,SCO,purchase orders,suppliers,humidity,IRIS BI,embedded python</Keywords>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Resource Name="OpenOrders.PKG"/>
+      <FileCopy Name="data/" Target="${mgrdir}openorders/data/"/>
+      <FileCopy Name="dfi/" Target="${mgrdir}openorders/dfi/"/>
+      <FileCopy Name="kpi/" Target="${mgrdir}openorders/kpi/"/>
+      <FileCopy Name="web/" Target="${mgrdir}openorders/web/"/>
+      <FileCopy Name="weather-replay/" Target="${mgrdir}openorders/weather-replay/"/>
+      <FileCopy Name="docker/" Target="${mgrdir}openorders/docker/"/>
+      <Invoke Class="OpenOrders.Setup.Package" Method="Install" Phase="Activate" When="After" CheckStatus="1">
+        <Arg>${mgrdir}openorders/</Arg>
+      </Invoke>
+      <AfterInstallMessage>Open Orders is installed. Its setup (contest dataset, supplier notice, PO review, cubes, dashboard, weather feed) finishes in the background in about 2 minutes: do ##class(OpenOrders.Setup.Package).Wait() shows when. Then open /openorders/index.html and sign in with your SCO login.</AfterInstallMessage>
+    </Module>
+  </Document>
+</Export>
