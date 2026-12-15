@@ -22,6 +22,7 @@ export const metadata: Metadata = {
   title: { default: "Open Orders · the buying desk for the holiday rush", template: "%s · Open Orders" },
   description:
     "Open Orders checks every open purchase order in InterSystems Supply Chain Orchestrator against what will be used, and gives the buyer one decision per line: stop, switch, reduce, ask or keep.",
+  icons: { icon: "/openorders/icon.png", apple: "/openorders/apple-icon.png" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#000000", colorScheme: "dark" };

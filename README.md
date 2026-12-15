@@ -1,11 +1,17 @@
+<img src="docs/images/logo.png" alt="Open Orders logo: three order lines, kept, stopped and switched" width="96" height="96">
+
 # Open Orders
+
+[![checks](https://github.com/yashwanth-3000/open-orders/actions/workflows/checks.yml/badge.svg)](https://github.com/yashwanth-3000/open-orders/actions/workflows/checks.yml)
 
 **The buying desk for the holiday rush, built on InterSystems Supply Chain Orchestrator.**
 
 **TL;DR** Open Orders reviews every open purchase order line against what the stores will actually
 use by 31 January. Of $537,557 still on order, $444,091 is not needed in time. It says which of the
 343 lines to keep, cut, stop or switch to a part that runs short, and puts the buyer's calls into
-SCO as Issues. It also measures how much notice each supplier really needs to deliver on time.
+SCO as Issues. SCO's own issue analysis prices how each call can end, and the buyer's answer is
+written back to SCO's purchase orders. It also measures how much notice each supplier really needs
+to deliver on time.
 One `docker compose up -d --build` installs it all.
 
 CrunchCo has 343 purchase order lines open with its six suppliers, worth $537,557. Open Orders
@@ -49,9 +55,17 @@ What it does that SCO alone does not:
   its own delivery history, and the notice it needs to reach 90%.
 - **Calls kept in step.** One SCO Issue per supplier call. A re-review updates them, and a call a
   person closed stays closed, with their note.
+- **Calls decided in SCO.** SCO's issue analysis runs Open Orders' business process on each call.
+  It prices the ways the call can end as SCO action scenarios (agreed in full, switches only, no
+  change) and waits for the buyer as an Interoperability Workflow task. The buyer records how the
+  call ended. The process then writes the agreed switches, stops and cuts to SCO's purchase order
+  lines, keeps a record of every field it changed, and SCO closes the Issue with the buyer's note.
+  Undo puts every field back.
 - **A call sheet to print.** The week's calls as a PDF with a box to tick on every line.
 
 ![Review page: $444,091 of open purchase orders is not needed by 31 Jan, one square per open line coloured by its decision, and the review's totals](docs/images/review.png)
+
+![Calls page: the call to North Pole Confections with the three ways SCO's issue analysis priced it, agreed in full (recommended), switches only and no change, each with what stays on order, a note field and Record A in SCO](docs/images/calls.png)
 
 | Parts that run short, and the substitutes used | How much notice each supplier needs |
 |---|---|
@@ -106,33 +120,44 @@ python3 tests/check_kpis.py dataset
 python3 tests/check_po_review.py dataset
 python3 tests/check_web.py
 python3 tests/check_bi_views.py dataset
+python3 tests/check_calls.py
 ```
 
-`check_web.py` takes the web address first if it is not http://localhost:52773, for example
-`python3 tests/check_web.py http://localhost:52774`; the other scripts take it after the dataset.
+`check_web.py` and `check_calls.py` take the web address first if it is not
+http://localhost:52773, for example `python3 tests/check_web.py http://localhost:52774`; the other
+scripts take it after the dataset. `check_calls.py` reads each call's priced options from SCO's own
+Issue API and works them out again from the review's lines. It then answers one call, reads the
+changed purchase order lines back from SCO, undoes the answer and checks that every line is back.
 
-The checks write to SCO, as a user would: they review again, refresh the forecast, and close and
-reopen one Issue. Run them on a test instance, not on data you care about.
+The checks write to SCO, as a user would: they review again, refresh the forecast, answer two calls
+and undo both answers. Run them on a test instance, not on data you care about.
+
+Every push runs the same steps on GitHub Actions (`.github/workflows/checks.yml`). It builds the web
+pages, installs the app with `docker compose up` on SCO's community image, and runs every check above.
 
 Each script prints one `PASS`/`FAIL` line per check and ends with `All checks passed`. The
-checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page and call sheet 34, BI views 30.
+checks cover: lots 30, dock humidity 39, KPIs 84, PO review 79, web page and call sheet 35, BI views 30,
+calls 59.
 
 ### Or install with IPM
 
 The same application is an IPM package (`module.xml`), for an SCO Community Edition instance that
-is already running. IPM is not preinstalled on the SCO image, so install it in `%SYS` first and
-map it to `SC`. Open a terminal on the instance, for example with
+is already running. IPM is not preinstalled on the SCO image, so install it in `%SYS` first,
+then point it at the community registry and map it to every namespace, `SC` included
+(`enable -community` replaces the instance's IPM repository settings, so use it on an instance
+without repositories of its own). Open a terminal on the instance, for example with
 `docker exec -it <container> iris session IRIS -U %SYS`, then run:
 
 ```
 set r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/latest/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c")
-zpm "enable -map -ns SC"
+zpm "enable -community"
 zn "SC"
 zpm "install open-orders"
 do ##class(OpenOrders.Setup.Package).Wait()
 ```
 
-From a clone, use `zpm "load /path/to/open-orders"` in place of `zpm "install open-orders"`.
+From a clone, use `zpm "load /path/to/open-orders"` in place of `zpm "install open-orders"`; the
+path is one the instance can read, for example a folder copied into the container with `docker cp`.
 IPM compiles the classes and copies the files. Then a setup process does what the Docker build
 does:
 
@@ -150,6 +175,11 @@ To verify: `zpm "list"` shows `open-orders 1.0.0`, the web page opens at `/openo
 and the checks above pass when given the instance's address as a second argument, for example
 `python3 tests/check_po_review.py dataset http://localhost:52773`.
 
+To remove it: `zpm "uninstall open-orders"`. It takes out what the setup added to SCO (the weather
+and review items in the production, the web applications, roles, demo login and reset task, the KPI
+definitions, the dashboard and pivots, the cube data, the review's own tables) and keeps the SCO
+Issues the review raised and SCO's tables.
+
 ### Or host it on Developer Cloud
 
 [Developer Cloud](https://cloud.sandbox.developer.intersystems.com/) builds the `Dockerfile` in this
@@ -162,12 +192,18 @@ project from this repository with:
 | Variable `ADMIN_PASSWORD` | a password of your own for SuperUser (left unset, it becomes a random one) |
 | Variable `DEMO_PASSWORD` | optional; the demo login is `demo` / `holiday-rush` by default |
 
-The init method makes the container safe to put online: SuperUser, _SYSTEM and Admin lose the
-image's default password; the `demo` login has only SCO's API roles (`SC_SC_API_CRUD`,
-`SC_SC_API_Analytics`), so it can use every page, closing a call included, but no Management Portal
-page past the empty home page (SQL, classes, security, operations and interoperability all refuse it); the storm week is replayed in process, since there is no replay container next
-to it; and every 30 minutes the calls closed by hand more than 30 minutes earlier are opened again,
-so the next visitor finds the same desk.
+The init method makes the container safe to put online:
+
+- SuperUser, _SYSTEM and Admin lose the image's default password.
+- The `demo` login reads SCO through SCO's read-only API role (`SC_SC_API_RO`) and opens the IRIS BI
+  dashboard. It changes nothing in SCO except through the Open Orders API: answer a call or undo
+  the answer, review again, fetch the forecast. It cannot delete or edit SCO's data, Issues or KPI definitions, and of
+  the Management Portal it opens only the dashboards. The sign-in card shows this login, with a
+  button that fills it in.
+- The storm week is replayed in process, since there is no replay container next to it, and the
+  first forecast runs as soon as the container starts.
+- Every 30 minutes the calls answered more than 30 minutes earlier are undone: their purchase
+  order lines are put back and the calls opened again, so the next visitor finds the same desk.
 
 ## Try it: a morning at the buying desk
 
@@ -179,9 +215,12 @@ so the next visitor finds the same desk.
    falls through.
 3. Open **Suppliers**. Each chart shows on-time rate by days of notice, the 90% target and the notice
    that supplier needs.
-4. Open **Calls**. These are the buyer's Issues, read straight from SCO: one per supplier and one
-   per substitute. Mark one done with a note: it is closed in SCO. Press **Review again**: the
-   review runs again from SCO's data and the Issue stays closed.
+4. Open **Calls**. These are the buyer's Issues in SCO: one per supplier and one per substitute.
+   Each shows the options SCO's issue analysis priced: what stays on order unused by 31 Jan, and the
+   days left before the first line to change ships. Pick how the call ended, add a note and record
+   it. SCO's process writes the switches, stops and cuts to the purchase orders and closes the
+   Issue. **What changed in SCO** lists every field it wrote. **Undo** puts them back and opens the
+   call again.
 5. Open **Dock humidity**. The recorded storm week makes the receiving dock damp. The page shows
    which deliveries arrive into it, which parts on board are over their limit, and the first
    safe hour to receive them.
@@ -193,7 +232,7 @@ so the next visitor finds the same desk.
 
 | Task | Where it lives in SCO | How to try it |
 |---|---|---|
-| **1. Supplier on-time KPI** | Cube `OpenOrdersSupplierDelivery` on `SC.Data.SupplyShipment`; Business KPI `SupplierOnTimeDelivery`, by supplier and by days of notice | `GET /api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier`; Suppliers view; dashboard |
+| **1. Supplier on-time KPI** | Cube `OpenOrdersSupplierDelivery` on `SC.Data.SupplyShipment`; Business KPI `SupplierOnTimeDelivery`, by supplier and by days of notice | `GET /api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier`, or through Open Orders (the online demo login): `GET /api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=supplier`; Suppliers view; dashboard |
 | **2. Next-expiring lot API** | `GET /api/openorders/v1/lots/next/{item}` reads `SC_Data.ProductInventory` | Lots view, or `curl -u SuperUser:SYS "http://localhost:52773/api/openorders/v1/lots/next/PART008?shipDate=2026-12-11"` |
 | **3. Humidity alerts** | Weather service, process and operation added to `SC.Core.BP.SCDefaultProduction`; cube `OpenOrdersInboundHumidity`; KPIs `DeliveriesArrivingDamp`, `DockHumidityAtArrival`; one `SC.Data.Issue` per delivery at risk | Dock humidity view, or `GET /api/openorders/v1/humidity`; `POST /api/openorders/v1/humidity/refresh` |
 | **4. Warehouse dashboard** | IRIS BI dashboard `Open Orders/Inbound Desk` (9 widgets) plus the web page; KPIs for inbound not needed, expiring stock, late and past-due orders, revenue by basket | Links above |
@@ -214,9 +253,11 @@ put away. Each time the doors open, outside air comes in and takes the dock's te
 matters is how much water that air carries (its dew point), not the outside relative humidity: cold
 winter air at 90% can be dry on the dock, while mild wet air before a storm turns it damp. The
 review computes the dock humidity hour by hour with the Magnus formula. A delivery is at risk when
-the dock goes above the limit of a part it carries while it waits. In the storm week 7 deliveries
-are at risk and the dock reaches 92%. The weather comes from a recorded storm week (default), or
-live from Open-Meteo with `WEATHER_MODE=live docker compose up -d`. Weather data by
+the dock goes above the limit of a part it carries while it waits. In the storm week 7 of the 41
+deliveries due are at risk: the dock reaches 100%, and the dampest delivery waits in 92%. The
+weather comes from a recorded storm week (default), or live from Open-Meteo with
+`WEATHER_MODE=live docker compose up -d`. The contest data's last open delivery is due on 19
+December, so from that day live mode shows the forecast with no deliveries in it. Weather data by
 [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## The review and its decisions
@@ -255,6 +296,27 @@ day by day from the snapshot day to 31 Jan 2027.
   - `DAMPDOCK-*`: one per delivery at risk on the dock.
   - They are kept in step with each review: raised when needed, updated only when something
     changed, closed with a note when no longer needed. An Issue a person closed stays closed.
+- **Decisions, through SCO's issue analysis** (`OpenOrders.BP.CallAnalysis`,
+  `OpenOrders.Buying.CallOptions`). Each `BUY-*` Issue names this business process as its
+  `processName`. Whenever a call is raised, changed or opened again, the review asks SCO to analyse it
+  (`scbi` `runissueanalysis`). The process does three things:
+  1. It fills SCO's analysis: root cause, impact, recommendation, severity and urgency.
+  2. It adds one SCO action scenario per way the call can end. For a supplier call these are
+     A *agreed in full*, B *switches only* and C *no change*. For a substitute they are A *use it*
+     and B *do not use it*. Cost is the dollars still on order and unused by 31 Jan. Time is the days
+     left before the first line to change ships. A is recommended.
+  3. It waits for the buyer as an Interoperability Workflow task. The task goes to the role
+     *Open Orders Buyer*, so it also shows in the Management Portal's Workflow inbox.
+
+  Answering the task (`POST /calls/{uid}/decide`, which completes it through SCO's
+  `completeissueworkflow`) runs the rest of the process. For a supplier call it writes the agreed
+  changes to SCO's purchase order lines: a switch changes the part and quantity, a stop sets the
+  status to `CANCELLED`, and a cut lowers the quantity and value. For a substitute that is turned
+  down, it ends the substitute's rows in the bill of materials. Every changed field is recorded in
+  `OpenOrders.Data.CallChange` with its old and new value. SCO then closes the Issue with the
+  buyer's note, and the review runs again on the changed orders. Cancelled lines and ended
+  substitutes leave the review. Undo (`POST /calls/{uid}/undo`) writes the old values back,
+  newest first, reopens the Issue, and SCO prices it again.
 - **Reviewing again.** The review runs hourly from SCO's production, or with
   `POST /api/openorders/v1/po-review/refresh`.
 
@@ -267,6 +329,14 @@ day by day from the snapshot day to 31 Jan 2027.
 | `GET /api/openorders/v1/lots/next/{item}` | the next lot to ship, the lots skipped and why |
 | `GET /api/openorders/v1/humidity` | dock humidity hour by hour and every delivery due in the next 4 days with its risk |
 | `POST /api/openorders/v1/humidity/refresh` | fetches the forecast now and brings the Issues in step |
+| `GET /api/openorders/v1/kpi/{name}` | one of the eight Open Orders KPIs from SCO: its definition and values, `expandDimension` passed on |
+| `GET /api/openorders/v1/calls` | every buyer's call with SCO's latest analysis of it (its priced options) and the decision taken, with each field it changed |
+| `POST /api/openorders/v1/calls/{uid}/decide` | `{"option": "B", "comment": "..."}` answers the call's workflow task in SCO; `202`, and SCO closes the Issue a few seconds later. `409` while SCO is still pricing the call, `400` for an option it did not offer |
+| `POST /api/openorders/v1/calls/{uid}/undo` | puts back every field the decision changed in SCO and opens the call again |
+| `POST /api/openorders/v1/calls/{uid}/close` | closes a `DAMPDOCK-*` Issue with a note of up to 500 characters, then reads it back to confirm SCO closed it. A `BUY-*` call answers `409`: it is closed by deciding it |
+
+The `POST` calls take `Content-Type: application/json`. For the online demo login a second review
+or forecast fetch within 20 seconds answers `429` with `Retry-After`.
 
 ## Bonus points
 
@@ -277,7 +347,7 @@ day by day from the snapshot day to 31 Jan 2027.
 | Docker Container Usage | One `docker compose up -d --build` from a clean clone. The dataset is fetched at a pinned commit and checksum-verified, not committed. | + |
 | IPM Package Deployment | `module.xml`: `zpm "install open-orders"` installs the whole application into SCO's SC namespace: classes, web page, REST API, cubes, KPIs, dashboard, production hosts and the dataset. Tested on a fresh SCO 1.7.3 container with IPM 0.10.11, where every check passes. | + |
 | Online Demo | | |
-| Embedded Python | The projection, review, supplier notice, dock humidity physics, Issue sync and the call sheet PDF are all `[Language = python]` methods running inside IRIS. | + |
+| Embedded Python | The projection, review, supplier notice, dock humidity physics, Issue sync, the call options and their write-back, and the call sheet PDF are all `[Language = python]` methods running inside IRIS. | + |
 | Business Intelligence Visualization | IRIS BI: six cubes, eight SCO Business KPIs and the dashboard *Inbound Desk*. Tableau: SQL views in the schema `OpenOrders_BI` (supplier shipments with their notice, on-time by notice and the notice each supplier needs, every PO line with its decision, order-by dates, part weeks, substitutes, dock arrivals, buyer calls), read live over JDBC with the driver inside the SCO image, and the Tableau workbook [bi/open-orders.twb](bi/open-orders.twb): pick a supplier, see how much notice it needs and its open lines, decide what to say on the call ([bi/README.md](bi/README.md)). | + |
 | Implement InterSystems Community Idea | [DPI-I-282](https://ideas.intersystems.com/ideas/DPI-I-282), "organize widgets on a list, then print". The Print view lets the buyer pick the call sheet's sections and their order, then builds a PDF to work through on the phone: one sheet per supplier, a box to tick on every line (fpdf2, inside IRIS). | + |
 | Find a bug in Supply Chain Orchestrator (first) | | |
@@ -290,7 +360,9 @@ day by day from the snapshot day to 31 Jan 2027.
 
 ```
 src/cls/OpenOrders/   ObjectScript and Embedded Python classes
-  Buying/             projection, review, supplier notice, buyer calls, hourly review service
+  Buying/             projection, review, supplier notice, buyer calls and their options, hourly review service
+  BP/                 the business process SCO's issue analysis runs on every buyer's call
+  Data/               the record of every field a decision changed in SCO
   Lots/  Humidity/    next-lot picker; dock humidity and Issues
   Weather/            production hosts: poll service, forecast operation, process
   Cube/               IRIS BI cubes behind the Business KPIs
@@ -302,7 +374,7 @@ weather-replay/       recorded storm week and the small service that replays it
 site/                 the web page's source, a Next.js app; npm run build writes it into web/
 web/                  the built web page, served by IRIS through OpenOrders.API.Site
 bi/                   the Tableau workbook and how to connect it
-docs/images/          the screenshots in this README
+docs/images/          the logo and the screenshots in this README
 tests/                checks against the raw CSV files
 ```
 

@@ -1,15 +1,11 @@
-// Small marks drawn for the home page: the Open Orders mark, and one wordmark glyph per supplier for the logo
-// strip and the calls selector. They are simple shapes of our own, 16px on a 16px grid.
+// Small marks for the pages: the Open Orders logo, and one wordmark glyph per supplier for the logo strip
+// and the calls selector. The glyphs are simple shapes of our own, 16px on a 16px grid.
+import logo from "@/assets/logo.png";
 
-export function Mark({ size = 17 }: { size?: number }) {
-  // Two stacked sheets, the top one with a tick cut out: an order, checked.
-  return (
-    <svg width={size} height={size * 16 / 17} viewBox="0 0 17 16" fill="none" aria-hidden>
-      <rect x="0.5" y="3.5" width="12" height="12" rx="2.5" fill="#fafafa" fillOpacity="0.35" />
-      <rect x="4" y="0" width="13" height="13" rx="3" fill="#fafafa" />
-      <path d="M7.5 6.8l2 2 3.6-3.8" stroke="#000" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+export function Mark({ size = 20 }: { size?: number }) {
+  // The Open Orders logo: three order lines, kept, stopped and switched. The file is 96px so it stays
+  // sharp at the 20px it is shown at on high-density screens; importing it lets Next.js add /openorders/.
+  return <img className="mark" src={logo.src} width={size} height={size} alt="" aria-hidden="true" />;
 }
 
 const GLYPHS: Record<string, React.ReactNode> = {

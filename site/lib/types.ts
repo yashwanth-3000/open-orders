@@ -118,6 +118,25 @@ export interface Issue {
   resolutionNote?: string;
 }
 
+/** One way a call can end, priced by SCO's issue analysis (an ActionScenario). */
+export interface CallOption {
+  optionNumber: string;
+  optionName: string;
+  description: string;
+  supportingData: string;
+  /** Dollars of the call's lines still on order and not used by 31 Jan after this option. */
+  costImpact: number;
+  /** Days left before the first line to change ships. */
+  timeImpact: number;
+  feasibility: number;
+  recommended: boolean;
+}
+export interface CallAnalysis { run: number; status: string; rootCause: string; impact: string; recommendation: string; workflowTask: string; options: CallOption[] }
+export interface CallChange { objectType: string; objectId: string; field: string; before: string; after: string; reason: string }
+export interface CallDecision { option: string; optionName: string; by: string; at: string; comment: string; reverted: boolean; changes: CallChange[] }
+/** GET /calls: an SCO Issue with SCO's latest analysis of it and the decision taken. */
+export interface Call extends Issue { resolutionType?: string; analysis: CallAnalysis | null; decision: CallDecision | null }
+
 export interface KpiDef {
   label: string;
   description: string;

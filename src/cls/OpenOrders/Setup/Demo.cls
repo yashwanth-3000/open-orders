@@ -4,18 +4,20 @@
 /// <li>SuperUser, _SYSTEM and Admin get the password in the ADMIN_PASSWORD variable, or a random
 /// one nobody knows when it is not set, so the image's well-known password never faces the
 /// internet.</li>
-/// <li>A demo user (DEMO_USER / DEMO_PASSWORD, default demo / holiday-rush) gets only SCO's own API
-/// roles: it can use every desk page, including closing a buyer's call, but no Management
-/// Portal page past the empty home page, no code and no security rights.</li>
+/// <li>A demo user (DEMO_USER / DEMO_PASSWORD, default demo / holiday-rush) gets SCO's read-only API
+/// role and OpenOrdersDesk: it can use every desk page, answer a buyer's call (or undo the answer) and review again through
+/// the Open Orders API, but cannot change or delete SCO's data through SCO's own APIs, and has no
+/// Management Portal page past the empty home page, no code and no security rights. The login is
+/// written to web/demo.json, so the sign-in card can show it.</li>
 /// <li>The forecast operation replays the recorded storm week in process, since the replay
 /// container does not exist there (WEATHER_MODE=live uses Open-Meteo instead).</li>
-/// <li>Every 30 minutes, calls closed by hand more than 30 minutes ago are opened again, so the
+/// <li>Every 30 minutes, calls answered more than 30 minutes ago are undone and opened again, so the
 /// next visitor finds the same desk.</li>
 /// </ul>
 Class OpenOrders.Setup.Demo
 {
 
-Parameter ROLES = "SC_SC_API_CRUD,SC_SC_API_Analytics";
+Parameter ROLES = "SC_SC_API_RO,OpenOrdersDesk";
 
 Parameter TASK = "Open Orders demo reset";
 
@@ -28,8 +30,9 @@ ClassMethod Run(root As %String = "/opt/openorders") As %Status
     try {
         $$$ThrowOnError(..Lock())
         $$$ThrowOnError(..DemoUser())
+        $$$ThrowOnError(..Announce(root))
         if $zconvert($system.Util.GetEnviron("WEATHER_MODE"), "L") '= "live" {
-            $$$ThrowOnError(##class(OpenOrders.Setup.Production).Run("file://"_##class(%File).NormalizeDirectory(root_"/weather-replay")))
+            $$$ThrowOnError(##class(OpenOrders.Setup.Production).Run(##class(OpenOrders.Setup.Package).FileURL(##class(%File).NormalizeDirectory(root_"/weather-replay"))))
         }
         // The production's first poll ran when the container started, before the source was set, so the
         // dock would stay empty until the next hourly poll. Ask for the forecast now, as the dock page does.
@@ -79,6 +82,18 @@ ClassMethod DemoUser() As %Status
     return ##class(Security.Users).Modify(name, .p)
 }
 
+/// Writes the demo login to web/demo.json; the sign-in card shows it when the file is there.
+ClassMethod Announce(root As %String) As %Status
+{
+    set password = $system.Util.GetEnviron("DEMO_PASSWORD")
+    set:password="" password = "holiday-rush"
+    set file = ##class(%Stream.FileCharacter).%New()
+    $$$QuitOnError(file.LinkToFile(##class(%File).NormalizeDirectory(root_"/web")_"demo.json"))
+    set file.TranslateTable = "UTF8"
+    do file.Write({"user": (..DemoName()), "password": (password)}.%ToJSON())
+    return file.%Save()
+}
+
 ClassMethod DemoName() As %String
 {
     set name = $system.Util.GetEnviron("DEMO_USER")
@@ -95,15 +110,19 @@ ClassMethod Schedule() As %Status
     set task = $select(SQLCODE = 0: ##class(%SYS.Task).%OpenId(id), 1: ##class(%SYS.Task).%New())
     set task.Name = ..#TASK, task.NameSpace = "SC", task.TaskClass = "OpenOrders.Setup.DemoResetTask"
     set task.Description = "Opens again the buyer's calls the online demo's visitors closed"
+    // A new task's StartDate defaults to tomorrow; the demo needs its reset from the first day.
+    set task.StartDate = +$horolog
     set task.RunAsUser = "SuperUser"
     set task.TimePeriod = 0, task.DailyFrequency = 1, task.DailyFrequencyTime = 0, task.DailyIncrement = 30
     set task.DailyStartTime = 0, task.DailyEndTime = 86399
     return task.%Save()
 }
 
-/// Opens again, through SCO's own Issue API, every Open Orders call (BUY-) and dock alert (DAMPDOCK-) closed
-/// by hand (on the demo, by a visitor) that has not changed for KEEPMINUTES. Issues the review closed itself,
-/// whose note starts "No longer needed:", are left alone: the next review manages those. Returns how many it
+/// Puts back what visitors' decisions on calls changed in SCO (OpenOrders.Buying.CallOptions.Revert), then
+/// opens again, through SCO's own Issue API, every Open Orders call (BUY-) and dock alert (DAMPDOCK-) closed
+/// by hand (on the demo, by a visitor) that has not changed for KEEPMINUTES. Issues the review or the dock
+/// check closed itself, whose note starts "No longer needed:" or "No longer at risk:", are left alone: the
+/// next review or forecast manages those. Returns how many it
 /// opened. (SCO's close action records neither who closed an Issue nor closeTime, so the note and
 /// lastUpdatedTime are what tell them apart.) <var>minutes</var> overrides KEEPMINUTES; 0 opens them all now.
 ClassMethod Reset(minutes As %Integer = -1) As %Integer [ Language = python ]
@@ -112,11 +131,14 @@ ClassMethod Reset(minutes As %Integer = -1) As %Integer [ Language = python ]
 
     sco = iris.cls("OpenOrders.Util.SCO")
     keep = int(minutes) if int(minutes) >= 0 else int(iris.cls("OpenOrders.Setup.Demo")._GetParameter("KEEPMINUTES"))
+    # First put back what visitors' decisions changed in SCO's purchase orders and bill of materials.
+    restored = iris.cls("OpenOrders.Buying.CallOptions").Revert(keep)
     opened = 0
     for (uid,) in list(iris.sql.exec(
             "SELECT %EXACT(uid) FROM SC_Data.Issue WHERE status = 'closed' "
             "AND (uid %STARTSWITH 'BUY-' OR uid %STARTSWITH 'DAMPDOCK-') "
-            "AND (resolutionNote IS NULL OR NOT (resolutionNote %STARTSWITH 'No longer needed:')) "
+            "AND (resolutionNote IS NULL OR NOT (resolutionNote %STARTSWITH 'No longer needed:' "
+            "OR resolutionNote %STARTSWITH 'No longer at risk:')) "
             "AND lastUpdatedTime <= DATEADD('mi', ?, GETUTCDATE())", -keep)):
         got = json.loads(sco.CallJSON("GET", "scdata", f"/issues/{uid}", ""))
         if int(got["status"]) != 200:
@@ -124,12 +146,15 @@ ClassMethod Reset(minutes As %Integer = -1) As %Integer [ Language = python ]
         issue = got["body"]
         issue.update({"status": "open", "resolutionNote": "", "resolutionType": ""})
         # Fields SCO fills in itself are refused on the way back in.
-        for k in ("ID", "closeTime", "resolutionUser", "lastUpdatedTime", "recordCreatedTime"):
+        for k in ("ID", "closeTime", "resolutionUser", "lastUpdatedTime", "recordCreatedTime", "latestAnalysis"):
             issue.pop(k, None)
         put = json.loads(sco.CallJSON("PUT", "scdata", f"/issues/{uid}", json.dumps(issue)))
         if int(put["status"]) not in (200, 201):
             raise RuntimeError(f"SCO refused PUT /issues/{uid}: {put}")
         opened += 1
+    if restored or opened:
+        # Review again: the calls get their options priced from the orders as they were.
+        iris.cls("OpenOrders.Buying.Desk").Refresh(120)
     return opened
 }
 

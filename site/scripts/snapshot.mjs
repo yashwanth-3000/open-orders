@@ -48,6 +48,7 @@ const snapshot = {
   dockIssues: issues.filter((i) => i.uid.startsWith("DAMPDOCK-")).length,
   decisions: Object.fromEntries(DECISIONS.map((d) => [d, { lines: review.summary.decisions[d] || 0, value: review.summary.valueByDecision[d] || 0 }])),
   short: short.map((p) => p.name),
+  shortFrom: Object.fromEntries(short.map((p) => [p.name, p.firstShort])),
   uncovered: review.summary.uncoveredUnits,
   samples: Object.fromEntries(DECISIONS.map((d) => {
     const l = sample(d);

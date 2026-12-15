@@ -35,6 +35,98 @@ ClassMethod Install(root As %String, loadData As %Boolean = 1) As %Status
     return $$$OK
 }
 
+/// Called by IPM before it removes the package (zpm "uninstall open-orders"); can also be run by hand.
+/// Takes out everything the setup added to SCO outside the package's own classes: the weather items
+/// in SCO's production, the web applications and roles, the demo login and its reset task, the KPI
+/// definitions, the dashboard and pivots, the colour lists, the cube data and the review's own tables.
+/// Kept: the SCO Issues the review raised (people may have left notes on them) and SCO's own tables,
+/// which hold the contest dataset.
+ClassMethod Uninstall() As %Status
+{
+    set sc = $$$OK
+    try {
+        // The production first, so no weather refresh or review starts while the rest goes.
+        set prod = ##class(Ens.Config.Production).%OpenId(##class(OpenOrders.Setup.Production).#PRODUCTION)
+        if $isobject(prod) {
+            for i = prod.Items.Count():-1:1 {
+                set item = prod.Items.GetAt(i)
+                // Its own hosts, and the Workflow operation that stands for the person who answers.
+                if (item.ClassName ? 1"OpenOrders.".E) || (item.Name = ##class(OpenOrders.BP.CallAnalysis).#BUYER) {
+                    do prod.Items.RemoveAt(i)
+                    do ##class(Ens.Config.Item).%DeleteId(item.%Id())
+                } elseif item.Name = "Queue Issue Analysis" {
+                    // SCO's own host: back to its default interval.
+                    for j = item.Settings.Count():-1:1 {
+                        if (item.Settings.GetAt(j).Name = "CallInterval") do item.Settings.RemoveAt(j)
+                    }
+                }
+            }
+            $$$ThrowOnError(prod.%Save())
+            if ##class(Ens.Director).IsProductionRunning() $$$ThrowOnError(##class(Ens.Director).UpdateProduction())
+        }
+        set kpis = ##class(OpenOrders.API.REST).#KPIS
+        for i = 1:1:$length(kpis, ",") {
+            do ##class(OpenOrders.Util.SCO).Call("DELETE", "scbi", "/kpi/definitions/"_$piece(kpis, ",", i))
+        }
+        do ##class(%DeepSee.UserLibrary.Utils).%DeleteFolderContents("Open Orders")
+        for list = ##class(OpenOrders.Setup.Dashboards).#DECISIONCOLOURS, ##class(OpenOrders.Setup.Dashboards).#DOCKCOLOURS,
+                   ##class(OpenOrders.Setup.Dashboards).#EXPIRYCOLOURS {
+            do ##class(%DeepSee.TermList).%DeleteTermList(list)
+        }
+        set cubes = ##class(OpenOrders.Setup.Analytics).#CUBES
+        for i = 1:1:$length(cubes, ",") { do ##class(%DeepSee.Utils).%KillCube($piece(cubes, ",", i)) }
+        $$$ThrowOnError(..KillTables("OpenOrders."))
+        kill ^OpenOrders.Setup, ^OpenOrders.Review
+        if ##class(EnsLib.Workflow.RoleDefinition).%ExistsId(##class(OpenOrders.BP.CallAnalysis).#BUYER) {
+            do ##class(EnsLib.Workflow.RoleDefinition).%DeleteId(##class(OpenOrders.BP.CallAnalysis).#BUYER)
+        }
+        $$$ThrowOnError(..UninstallSecurity())
+        write !, "Open Orders: removed from SCO. Its SCO Issues (BUY-, DAMPDOCK-) are kept.", !
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    return sc
+}
+
+/// Deletes the rows of every table the package's classes store (the review, the weather hours, the
+/// cube facts), so removing the classes leaves no data behind.
+ClassMethod KillTables(package As %String) As %Status
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.CompiledClass WHERE Name %STARTSWITH ? AND ClassType = 'persistent'", package)
+    if rs.%SQLCODE < 0 return $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        // Classes a business process generates for its own lists have no extent of their own: their
+        // rows are stored with the process, and go with its extent.
+        continue:'##class(%Dictionary.CompiledMethod).%ExistsId(rs.Name_"||%KillExtent")
+        set sc = $classmethod(rs.Name, "%KillExtent")
+        return:$$$ISERR(sc) sc
+    }
+    return $$$OK
+}
+
+ClassMethod UninstallSecurity() As %Status
+{
+    set name = ##class(OpenOrders.Setup.Demo).DemoName(), task = ##class(OpenOrders.Setup.Demo).#TASK
+    new $namespace
+    set $namespace = "%SYS"
+    &sql(SELECT ID INTO :id FROM %SYS.Task WHERE Name = :task)
+    if SQLCODE = 0 $$$QuitOnError(##class(%SYS.Task).%DeleteId(id))
+    if ##class(Security.Users).Exists(name) $$$QuitOnError(##class(Security.Users).Delete(name))
+    for app = "/openorders", "/api/openorders/v1" {
+        if ##class(Security.Applications).Exists(app) $$$QuitOnError(##class(Security.Applications).Delete(app))
+    }
+    // The root application only when it is the one the demo container added.
+    set root = ##class(Security.Applications).%OpenId("/")
+    if $isobject(root) && (root.DispatchClass = "OpenOrders.API.Home") {
+        kill root
+        $$$QuitOnError(##class(Security.Applications).Delete("/"))
+    }
+    for role = "OpenOrdersAPI", "OpenOrdersDesk", "OpenOrdersWeb" {
+        if ##class(Security.Roles).Exists(role) $$$QuitOnError(##class(Security.Roles).Delete(role))
+    }
+    return $$$OK
+}
+
 /// Waits for the setup started by <method>Install</method> to finish, prints its log and
 /// returns its status.
 ClassMethod Wait(timeout As %Integer = {..#TIMEOUT}) As %Status
@@ -76,7 +168,7 @@ ClassMethod Setup(root As %String, loadData As %Boolean, parent As %Integer)
         $$$ThrowOnError(..PythonPackages(root_"docker/requirements.txt"))
         $$$ThrowOnError(..FetchDataset(root_"docker/dataset.sha256", root_"dataset/"))
         $$$ThrowOnError(..EnableAnalytics())
-        $$$ThrowOnError(##class(OpenOrders.Setup.Installer).Run(root, loadData, "file://"_root_"weather-replay/"))
+        $$$ThrowOnError(##class(OpenOrders.Setup.Installer).Run(root, loadData, ..FileURL(root_"weather-replay/")))
         write !, "Open Orders: ready at /openorders/", !
     } catch ex {
         set sc = ex.AsStatus()
@@ -84,6 +176,13 @@ ClassMethod Setup(root As %String, loadData As %Boolean, parent As %Integer)
     }
     close log
     set ^OpenOrders.Setup("install", "status") = sc
+}
+
+/// A file:// URL for a folder: file:///opt/x/ on Linux and macOS, file:///C:/InterSystems/x/ on Windows.
+ClassMethod FileURL(folder As %String) As %String
+{
+    set path = $translate(folder, "\", "/")
+    return "file://"_$select($extract(path) = "/": "", 1: "/")_path
 }
 
 /// Adds the pinned, hash-checked wheels in <var>requirements</var> to IRIS's embedded Python,

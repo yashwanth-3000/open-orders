@@ -8,7 +8,7 @@ export default function DeskError({ error, reset }: { error: Error; reset: () =>
   useEffect(() => { console.error(error); }, [error]);
   return (
     <section className="view">
-      <header className="view-head"><h2>This page did not open</h2>
+      <header className="view-head"><h1>This page did not open</h1>
         <p className="muted">Something went wrong while drawing it. Nothing in SCO was changed. Try again; if it keeps happening, go back to the review.</p></header>
       <div className="hero-actions"><button type="button" className="primary big" onClick={reset}><RollText text="Try again" /></button><Link className="button big" href="/review"><RollText text="Open the review" /></Link></div>
     </section>

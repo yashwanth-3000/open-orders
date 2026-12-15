@@ -6,15 +6,19 @@ Usage: python3 tests/check_kpis.py <dataset dir> [base url]
 import base64
 import csv
 import json
+import time
+import os
 import math
 import sys
 import urllib.request
+import urllib.error
 from collections import defaultdict
 from datetime import date, timedelta
 
 DATASET = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:52773"
-AUTH = "Basic " + base64.b64encode(b"SuperUser:SYS").decode()
+# The login the checks sign in with: IRIS_USER / IRIS_PASSWORD, or the image's SuperUser / SYS.
+AUTH = "Basic " + base64.b64encode((os.environ.get("IRIS_USER", "SuperUser") + ":" + os.environ.get("IRIS_PASSWORD", "SYS")).encode()).decode()
 ASOF = date(2026, 12, 11)
 failures = []
 
@@ -27,8 +31,16 @@ def rows(name):
 def kpi(name, dimension=None):
     path = f"/api/SC/scbi/v1/kpi/values/{name}" + (f"?expandDimension={dimension}" if dimension else "")
     req = urllib.request.Request(BASE + path, headers={"Authorization": AUTH})
-    with urllib.request.urlopen(req) as resp:
-        return {v["label"]: v for v in json.load(resp)["values"]}
+    # In the first minutes after a fresh start SCO's KPI API has answered 500 once while the instance
+    # was still settling; a server error is asked again, a wrong value still fails.
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return {v["label"]: v for v in json.load(resp)["values"]}
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == 4:
+                raise
+            time.sleep(6)
 
 
 def check(name, got, want):

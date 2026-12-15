@@ -1,8 +1,9 @@
 "use client";
-// The desk, page by page: three of the desk's pages as large outlined glyphs, after Air's "Cases". Each glyph is
-// a dim filled shape with a hairline outline and dashed construction lines running across the card; the
-// outlines draw themselves in the first time the row is seen, then the fill comes up. Hovering a card lights
-// its name and the lines. Under the row, a link to the first of the eight pages and a button into the desk.
+// The desk, page by page: all eight of the desk's pages, after Air's "Cases". Three of them as large outlined
+// glyphs: a filled shape with an outline and dashed construction lines running across the card; the outlines
+// draw themselves in the first time the row is seen, then the fill comes up, and hovering a card lights it.
+// The other five follow as a row of compact cards in the same hairline grid, each with a line on what it shows.
+// Under them, a button into the desk.
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -45,6 +46,13 @@ const CARDS = [
   { href: "/shortages", label: "Shortages", glyph: SHORTAGES, wide: true },
   { href: "/dock", label: "Dock humidity", glyph: DOCK, wide: false },
 ];
+const MORE = [
+  { href: "/calls", label: "Calls", text: "The buyer\u2019s calls, kept as Issues in SCO." },
+  { href: "/suppliers", label: "Suppliers", text: "Days of notice and on-time delivery." },
+  { href: "/lots", label: "Lots", text: "The next lot to ship, first expiring first." },
+  { href: "/math", label: "Show the math", text: "Every number and the API call behind it." },
+  { href: "/print", label: "Print", text: "The call sheet as a PDF." },
+];
 
 export default function Pages() {
   const ref = useRef<HTMLDivElement>(null);
@@ -68,8 +76,18 @@ export default function Pages() {
             ))}
             <div className="pg-stripes right" aria-hidden><i /><i /><i /><i /></div>
           </div>
+          <ul className="pg-more" aria-label="The other five pages">
+            {MORE.map((m) => (
+              <li key={m.href}>
+                <Link href={m.href} className="pg-mini">
+                  <span className="pg-mini-top"><span className="pg-label">{m.label}</span><span className="pg-mini-arrow" aria-hidden><ArrowRight size={14} /></span></span>
+                  <span className="pg-mini-text">{m.text}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
           <div className="pg-foot">
-            <Link href="/review" className="pg-link">All eight pages<span className="pg-link-arrow" aria-hidden><ArrowRight size={14} /></span></Link>
+            <p className="pg-link">Eight pages, one desk</p>
             <span className="pg-btn"><Btn href="/review" tone="light" size="small">Open the desk</Btn></span>
           </div>
         </div>

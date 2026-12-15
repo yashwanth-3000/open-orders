@@ -4,19 +4,24 @@
 
 import Link from "next/link";
 import { useDesk, useLoad } from "@/lib/desk";
-import { MIDDOT, NDASH, TIMES, dayName, num, shortName, sum, usd } from "@/lib/format";
+import { DIVIDE, MIDDOT, NDASH, TIMES, dayName, num, shortName, sum, usd } from "@/lib/format";
 import { useWidth } from "@/lib/hooks";
 import type { Notice, Part, Review } from "@/lib/types";
 import { Legend, LoadError, Table } from "@/components/ui";
 import { RollText } from "@/components/air/kit";
-import { DrawIn, Loading, PageHead, RiseBar, SecHead, TipBody } from "./parts";
+import { DrawIn, Loading, PageHead, RiseBar, SecHead, TipBody, tipText, useTip } from "./parts";
 
 const partName = (r: Review, id: string) => (r.parts.find((p) => p.productId === id) || { name: id }).name;
 const late = (v: number) => (v ? { node: num(v), cls: "late" } : num(v));
+/** What the switches do for one part: the units they cover and what is left uncovered after them. */
+const afterSwitches = (r: Review, id: string) => {
+  const weeks = r.summary.shortages.filter((t) => t.part === id);
+  return { covered: sum(weeks, "covered"), uncovered: sum(weeks, "uncovered"), atRisk: sum(weeks, "atRisk") };
+};
 
 function Weeks({ p }: { p: Part }) {
-  const { showTip, hideTip } = useDesk();
-  const [box, W] = useWidth<HTMLDivElement>(290);
+  const tipFor = useTip();
+  const [box, W] = useWidth<HTMLDivElement>(200);
   const H = 190, left = 44, bottom = 26, top = 10;
   const max = Math.max(10, ...p.weeks.map((w) => Math.max(w.needed, w.receipts)));
   let step = Math.pow(10, Math.floor(Math.log10(max)));
@@ -39,13 +44,15 @@ function Weeks({ p }: { p: Part }) {
             const x = left + i * band + 4;
             return (
               <g key={w.weekStart}>
-                {([[w.needed, "var(--accent)"], [w.receipts, "var(--accent-3)"], [w.shortUnits, "var(--stop)"]] as [number, string][]).map(([v, fill], k) => (
-                  <RiseBar key={k} x={x + k * bw} y={y(v)} w={bw - 1} h={y(0) - y(v)} fill={fill} delay={0.03 * i} />
+                {([[w.needed, "var(--accent)"], [w.receipts, "var(--accent-3)"], [w.shortUnits, "var(--short)"]] as [number, string][]).map(([v, fill], k) => (
+                  <RiseBar key={k} x={x + k * bw} y={y(v)} w={bw - 1} h={y(0) - y(v)} fill={fill} stroke={k === 2 ? "var(--ink-2)" : undefined} delay={0.03 * i} />
                 ))}
-                <rect className="hit" x={left + i * band} y={top} width={band} height={H - top - bottom} fill="transparent"
-                  onMouseMove={(ev) => showTip(<TipBody title={"Week of " + dayName(w.weekStart)}
-                    rows={[["Needed", num(w.needed)], ["Arriving", num(w.receipts)], ["Short", num(w.shortUnits)], ["Stock at week end", num(w.endStock)]]} />, ev)}
-                  onMouseLeave={hideTip} />
+                {(() => {
+                  const title = "Week of " + dayName(w.weekStart);
+                  const rows: [string, string][] = [["Needed", num(w.needed)], ["Arriving", num(w.receipts)], ["Short before switches", num(w.shortUnits)], ["Stock at week end", num(w.endStock)]];
+                  return <rect className="hit" x={left + i * band} y={top} width={band} height={H - top - bottom} fill="transparent"
+                    {...tipFor(<TipBody title={title} rows={rows} />, p.name + ", " + tipText(title, rows))} />;
+                })()}
                 {i % (band < 34 ? 2 : 1) === 0 && <text x={x + 1.5 * bw} y={H - 8} textAnchor="middle">{dayName(w.weekStart, false)}</text>}
               </g>
             );
@@ -80,8 +87,9 @@ function OrderBy({ d }: { d: Notice }) {
 
 export default function ShortagesView() {
   const { review, notice } = useDesk();
-  const { data: r, error } = useLoad(review);
-  const { data: d, error: noticeError } = useLoad(notice);
+  const { data: r, error, reload } = useLoad(review);
+  const { data: d, error: noticeError, reload: reloadNotice } = useLoad(notice);
+  const failed = !r && !!error;
   const s = r?.summary;
   const short = r ? r.parts.filter((p) => p.shortBeforeSubstitutes > 0) : [];
   const switched = r ? r.lines.filter((l) => l.decision === "Switch") : [];
@@ -94,30 +102,37 @@ export default function ShortagesView() {
           Substitutes from stock that would be written off cover part of it; lines that are not needed are switched to cover the rest
           ({num(s.uncoveredUnits)} units left uncovered, {num(s.atRiskUnits)} on switches at risk of arriving late).</> : null}
       />
-      <LoadError error={error} />
+      <LoadError what="the shortages" error={error} onRetry={reload} />
 
       <div id="short-parts">
         {!r && !error && <Loading />}
         {r && (
           <div className="short-grid">
-            {short.map((p) => (
-              <div key={p.productId} className="panel short-part">
-                <h3>{p.name}</h3>
-                <p className="muted small">{p.productId} {MIDDOT} first short {dayName(p.firstShort)}</p>
-                <div className="figures">
-                  <div><b>{num(p.needed)}</b><span>needed to {dayName(r.horizon, false)}</span></div>
-                  <div className="bad"><b>{num(p.shortBeforeSubstitutes)}</b><span>short as ordered</span></div>
-                  <div className="sub-used"><b>{num(p.substitutedUnits)}</b><span>covered by substitutes</span></div>
-                  <div className="bad"><b>{num(p.shortUnits)}</b><span>left to cover</span></div>
+            {short.map((p) => {
+              const sw = afterSwitches(r, p.productId);
+              return (
+                <div key={p.productId} className="panel short-part">
+                  <h3>{p.name}</h3>
+                  <p className="muted small">{p.productId} {MIDDOT} first short {dayName(p.firstShort)}</p>
+                  <div className="figures">
+                    <div><b>{num(p.needed)}</b><span>needed to {dayName(r.horizon, false)}</span></div>
+                    <div className="was-short"><b>{num(p.shortBeforeSubstitutes)}</b><span>short as ordered</span></div>
+                    <div className="sub-used"><b>{num(p.substitutedUnits)}</b><span>covered by substitutes</span></div>
+                    <div className="was-short"><b>{num(p.shortUnits)}</b><span>short before the switches</span></div>
+                    <div className="sub-used"><b>{num(sw.covered)}</b><span>ordered on switches, rounded up to whole units each week</span></div>
+                    <div className={sw.uncovered ? "bad" : "ok"}><b>{num(sw.uncovered)}</b><span>still uncovered</span></div>
+                  </div>
+                  <Legend items={[{ label: "Needed", color: "var(--accent)" }, { label: "Arriving", color: "var(--accent-3)" }, { label: "Short before switches", kind: "outline" }]} />
+                  <Weeks p={p} />
+                  <details className="table-view"><summary>Table view</summary>
+                    <Table head={["Week of", { label: "Needed", num: true }, { label: "Arriving", num: true }, { label: "Short before switches", num: true }, { label: "Stock at week end", num: true }]}
+                      rows={p.weeks.map((w) => [dayName(w.weekStart), num(w.needed), num(w.receipts), num(w.shortUnits), num(w.endStock)])}
+                      foot={["Total to " + dayName(r.horizon, false), num(p.needed), num(p.inboundInTransit + p.inboundOnOrder), num(p.shortUnits), ""]} />
+                    <p className="muted small">Weeks are rounded to whole units; the total row is the review&apos;s own total, so the weeks may add up to a unit or two more or less.</p>
+                  </details>
                 </div>
-                <Legend items={[{ label: "Needed", color: "var(--accent)" }, { label: "Arriving", color: "var(--accent-3)" }, { label: "Short", color: "var(--stop)" }]} />
-                <Weeks p={p} />
-                <details className="table-view"><summary>Table view</summary>
-                  <Table head={["Week of", { label: "Needed", num: true }, { label: "Arriving", num: true }, { label: "Short", num: true }, { label: "Stock at week end", num: true }]}
-                    rows={p.weeks.map((w) => [dayName(w.weekStart), num(w.needed), num(w.receipts), num(w.shortUnits), num(w.endStock)])} />
-                </details>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -125,6 +140,7 @@ export default function ShortagesView() {
       <SecHead title="Approved substitutes used" lead="Baskets that may take another part in place of a short one take it only from lots that would otherwise be written off unused." />
       <div id="substitutes">
         {!r && !error && <Loading />}
+        {failed && <LoadError quiet what="the substitutes" error={error} onRetry={reload} />}
         {r && (
           <>
             <Table empty="No substitute is used."
@@ -133,7 +149,9 @@ export default function ShortagesView() {
                 const exp = x.lots.map((l) => l.expires).sort();
                 return [x.basket, x.name, x.substitute, dayName(x.from, false) + " " + NDASH + " " + dayName(x.to, false), num(x.partUnits), num(x.substituteUnits), usd(x.savedValue),
                   x.lots.length + " lot" + (x.lots.length === 1 ? "" : "s") + ", expiring " + dayName(exp[0], false) + (exp.length > 1 ? " " + NDASH + " " + dayName(exp[exp.length - 1], false) : "")];
-              })} />
+              })}
+              foot={["Total", "", "", "", num(Object.values(s!.substitutes.byPart).reduce((a, x) => a + x.covered, 0)), num(sum(r.substitutes, "substituteUnits")), usd(s!.substitutes.savedValue), ""]} />
+            <p className="muted small">Each row is rounded to whole units; totals are worked out from the exact figures, so a column may add up to one unit less or more than its total.</p>
             {none.length > 0 && <p className="muted small">{none.join(", ")}: approved substitutes exist, but none of their stock would be written off while the part is short, so none is taken.</p>}
           </>
         )}
@@ -142,10 +160,12 @@ export default function ShortagesView() {
       <SecHead title="How each shortage week is covered" lead={<>Lines that would be stopped are switched to the short part, earliest week first. A line is &quot;at risk&quot; if its supplier, as late as it has been with that much notice, would miss the week.</>} />
       <div id="coverage">
         {!r && !error && <Loading />}
+        {failed && <LoadError quiet what="the coverage" error={error} onRetry={reload} />}
         {r && s && (
           <>
             <Table head={["Part", "Needed by", { label: "Units short", num: true }, { label: "Covered by switches", num: true }, { label: "Of which at risk", num: true }, { label: "Uncovered", num: true }]}
-              rows={s.shortages.map((t) => [partName(r, t.part), dayName(t.neededBy), num(t.units), num(t.covered), late(t.atRisk), late(t.uncovered)])} />
+              rows={s.shortages.map((t) => [partName(r, t.part), dayName(t.neededBy), num(t.units), num(t.covered), late(t.atRisk), late(t.uncovered)])}
+              foot={["Total", "", num(sum(s.shortages, "units")), num(sum(s.shortages, "covered")), late(s.atRiskUnits), late(s.uncoveredUnits)]} />
             <p className="more"><Link className="button" id="see-switches" href="/review#Switch"><RollText text={"See the " + switched.length + " switched lines (" + usd(sum(switched, "openValue")) + ")"} /></Link></p>
           </>
         )}
@@ -153,7 +173,7 @@ export default function ShortagesView() {
 
       <SecHead title="Order-by dates" lead="If a switch falls through: the last day to place a new order with each supplier, at the notice it needs, for each shortage week. The latest date in each row is marked." />
       <div id="order-by">
-        <LoadError error={noticeError} />
+        <LoadError what="the order-by dates" error={noticeError} onRetry={reloadNotice} />
         {!d && !noticeError && <Loading />}
         {d && <OrderBy d={d} />}
       </div>
@@ -161,12 +181,17 @@ export default function ShortagesView() {
       <SecHead title={"Every part to " + (r ? dayName(r.horizon, false) : "31 Jan")} />
       <div id="all-parts">
         {!r && !error && <Loading />}
+        {failed && <LoadError quiet what="the parts" error={error} onRetry={reload} />}
         {r && (
           <Table head={["Part", { label: "Needed", num: true }, { label: "Usable today", num: true }, { label: "In transit", num: true }, { label: "On order", num: true },
-            { label: "Inbound " + TIMES + " need", num: true }, "First short", { label: "Short", num: true }, { label: "Inbound not used", num: true }, { label: "Written off", num: true }]}
-            rows={r.parts.map((p) => [p.name, num(p.needed), num(p.usableToday), num(p.inboundInTransit), num(p.inboundOnOrder),
-              p.inboundVsNeed == null ? NDASH : num(p.inboundVsNeed, 1) + TIMES, p.firstShort ? dayName(p.firstShort) : NDASH,
-              p.shortUnits ? { node: num(p.shortUnits), cls: "late" } : "0", num(p.unusedInbound), num(p.wasteUnits)])} />
+            { label: "Inbound " + DIVIDE + " need", num: true }, "First short", { label: "Short before switches", num: true }, { label: "Covered by switches", num: true }, { label: "Still uncovered", num: true },
+            { label: "Inbound not used", num: true }, { label: "Written off", num: true }]}
+            rows={r.parts.map((p) => {
+              const sw = afterSwitches(r, p.productId);
+              return [p.name, num(p.needed), num(p.usableToday), num(p.inboundInTransit), num(p.inboundOnOrder),
+                p.inboundVsNeed == null ? NDASH : num(p.inboundVsNeed, 1) + TIMES, p.firstShort ? dayName(p.firstShort) : NDASH,
+                num(p.shortUnits), num(sw.covered), late(sw.uncovered), num(p.unusedInbound), num(p.wasteUnits)];
+            })} />
         )}
       </div>
     </section>

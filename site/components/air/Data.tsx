@@ -46,7 +46,7 @@ export default function Data() {
 
   const labels: TreeLabels = {
     po: { name: "Purchase orders", sub: `${num(fig.lines)} lines` },
-    ship: { name: "Shipments", sub: `${num(SNAP.shipments)} past` },
+    ship: { name: "Shipments", sub: `${num(SNAP.shipments)} delivered` },
     stock: { name: "Stock", sub: `${num(SNAP.parts)} parts` },
     need: { name: "Need", sub: `to ${dayName(SNAP.horizon, false)}` },
     cover: { name: "Cover", sub: "by week" },
@@ -97,7 +97,7 @@ export default function Data() {
         <figure className="dt-vis">
           <DotTree mode="data" active={open as Part} labels={labels} className="dt-tree" />
           <figcaption className="a-sr">
-            A tree drawn in dots. Roots: purchase orders ({num(fig.lines)} lines), {num(SNAP.shipments)} past shipments and stock of {SNAP.parts} parts.
+            A tree drawn in dots. Roots: purchase orders ({num(fig.lines)} lines), {num(SNAP.shipments)} delivered shipments and stock of {SNAP.parts} parts.
             Trunk: need to {dayName(SNAP.horizon, false)}, cover by week, notice for {SNAP.suppliers} suppliers and one decision per line.
             Canopy: one call to each supplier, {suppliers.map((s) => shortName(s.name)).join(", ")}.
           </figcaption>

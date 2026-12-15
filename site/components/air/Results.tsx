@@ -6,7 +6,7 @@
 // the button turns light once the whole statement is lit.
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { SNAP, useFigures } from "@/lib/figures";
+import { SHORT_PARTS, SNAP, useFigures } from "@/lib/figures";
 import { dayName, num, RSQUO, usd } from "@/lib/format";
 import { useOnScreen, useReducedMotion } from "@/lib/hooks";
 import { Btn, Guides, Seg } from "./kit";
@@ -52,18 +52,20 @@ const plain = (name: string) => name.replace(/ \(.*\)$/, "");
 function useStatements(): Record<Tab, Piece[]> {
   const fig = useFigures();
   const D = fig.decisions;
-  const part = SNAP.part;
+  const [first, ...rest] = SHORT_PARTS;
+  const from = (p: (typeof SHORT_PARTS)[number]) => (p.from ? ` from ${dayName(p.from)}` : "");
   const sup = SNAP.supplier;
   // The first damp delivery with a load that minds the damp, and the item in it that minds it least.
   const risk = SNAP.riskDeliveries[0];
   const load = [...risk.load].sort((a, b) => b.maxHumidity - a.maxHumidity)[0];
   return {
     orders: [
-      { mark: STOP, label: "Stop:" }, ` ${num(D.Stop.lines)} lines worth ${usd(D.Stop.value)} can stop. `,
+      { mark: STOP, label: "Stop:" }, ` ${num(D.Stop.lines)} lines worth ${usd(D.Stop.value)} can be cancelled. `,
       { mark: SWITCH, label: "Switch:" }, ` ${num(D.Switch.lines)} more switch to parts that run short.`,
     ],
     shortages: [
-      { mark: COOKIE, label: "" }, ` ${plain(part.name)} run short from ${dayName(part.firstShort)}. Switches cover it: ${num(SNAP.uncovered)} units left short.`,
+      { mark: COOKIE, label: "" },
+      ` ${plain(first.name)} run short${from(first)}${rest.map((p) => `, ${plain(p.name)}${from(p)}`).join("")}. Switches and a substitute cover ${rest.length ? "them" : "it"}: ${num(SNAP.uncovered)} units left short.`,
     ],
     suppliers: [
       { mark: <Wordmark id={supplierId(sup.name)} name={sup.name} size={30} />, label: sup.name },

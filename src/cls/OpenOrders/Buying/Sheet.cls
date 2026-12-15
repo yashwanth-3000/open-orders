@@ -53,6 +53,7 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
     short_name = lambda name: str(name or "").split(" (")[0]
     part_name = {p["productId"]: p["name"] for p in r["parts"]}
     till = f"{horizon.day} {horizon:%b}"
+    first_section = sections.split(",")[0]
 
     # The order a buyer works through them, the colours of the web page and IRIS BI dashboard,
     # and what each decision means.
@@ -82,18 +83,27 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
     BAD = (183, 28, 28)
 
     class Sheet(FPDF):
+        running, running_from = "", 0        # a supplier call carried over to the next page
+
+        def header(self):
+            if self.running and self.page_no() > self.running_from:
+                self.set_font(BODY, size=7.5)
+                self.set_text_color(*MUTED)
+                self.cell(0, 5, f"{self.running}, continued", new_x="LMARGIN", new_y="NEXT")
+                self.ln(1)
+
         def footer(self):
             self.set_y(-12)
             self.set_font(BODY, size=7.5)
             self.set_text_color(*MUTED)
-            self.cell(0, 5, f"Open Orders buyer's call sheet  |  data as of {as_of:%d %b %Y}  |  printed "
-                            f"{datetime.now(timezone.utc):%d %b %Y %H:%M} UTC", align="L")
+            self.cell(0, 5, f"Open Orders buyer's call sheet  |  data as of {as_of.day} {as_of:%b %Y}  |  printed "
+                            f"{datetime.now(timezone.utc).day} {datetime.now(timezone.utc):%b %Y %H:%M} UTC", align="L")
             self.cell(0, 5, f"Page {self.page_no()} of {{nb}}", align="R")
 
     pdf = Sheet(orientation="P", unit="mm", format="A4")
     pdf.set_margins(14, 14, 14)
     pdf.set_auto_page_break(True, margin=16)
-    pdf.set_title(f"Buyer's call sheet as of {as_of:%d %b %Y}")
+    pdf.set_title(f"Buyer's call sheet as of {as_of.day} {as_of:%b %Y}")
     font_dir = iris.cls("OpenOrders.Buying.Sheet")._GetParameter("FONTDIR")
     if os.path.exists(font_dir + "DejaVuSans.ttf"):
         pdf.add_font("Body", "", font_dir + "DejaVuSans.ttf")
@@ -111,6 +121,12 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
     W = pdf.epw
 
     def title(text, sub=None):
+        if first_section != "summary" and pdf.page_no() == 1 and pdf.get_y() < pdf.t_margin + 1:
+            # Without the summary first, the sheet still says on its first page what it is.
+            pdf.set_font(BODY, size=8.5)
+            pdf.set_text_color(*MUTED)
+            pdf.cell(0, 5, f"Open Orders buyer's call sheet, as of {as_of:%A} {as_of.day} {as_of:%B %Y}", new_x="LMARGIN", new_y="NEXT")
+            pdf.ln(1)
         pdf.set_font(BODY, "B", 15)
         pdf.set_text_color(*INK)
         pdf.cell(0, 8, text, new_x="LMARGIN", new_y="NEXT")
@@ -180,7 +196,7 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
         unneeded = sum(l["unneededValue"] or 0 for l in lines)
         calls = issues("BUY-SUPPLIER-")
         pdf.add_page()
-        title(f"Buyer's call sheet, as of {as_of:%A %d %B %Y}",
+        title(f"Buyer's call sheet, as of {as_of:%A} {as_of.day} {as_of:%B %Y}" if first_section == "summary" else "Summary",
               f"Every open purchase order line checked against what the baskets need up to {till} {horizon.year}. "
               f"{usd(unneeded)} of the value still to come is not needed by then. Stop {num(s['decisions'].get('Stop', 0))} "
               f"lines worth {usd(s['stopValue'])}, and switch {num(s['decisions'].get('Switch', 0))} others to the parts "
@@ -239,7 +255,9 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
             who = mine[0]["supplier"] if mine else notice.get(sup, {}).get("supplier", sup)
             ns = notice.get(sup)
             done = i["status"] != "open"
+            pdf.running = ""
             pdf.add_page()
+            pdf.running, pdf.running_from = f"Call {who}", pdf.page_no()
             title(f"Call {who}",
                   f"SCO Issue {i['uid']}, {'done' if done else 'open'}, severity {i['severity']}, urgency {i['urgency']}"
                   + (f", note: {i['note']}" if done and i["note"] else "") + ". "
@@ -264,10 +282,17 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
                 table((7, 22, 33, 12, 16, 19, 73),
                       ["", "Order / line", "Part", "Open qty", "Open value", "Ships", "What to do, and why"],
                       [[BOX, md(line_no(l)), md(l["name"]), num(l["openQty"]), usd(l["openValue"]), day(l["requestShipDate"]),
-                        f"**{md(action(l))}**\n{md(l['reason'])}"] for l in group],
+                        f"**{md(action(l))}**\n{md(why(l))}"] for l in group],
                       align=("CENTER", "LEFT", "LEFT", "RIGHT", "RIGHT", "LEFT", "LEFT"), markdown=True)
 
+    def why(l):
+        # A switch's reason opens with the same order the action column already gives.
+        if l["decision"] == "Switch" and ". " in l["reason"]:
+            return l["reason"].split(". ", 1)[1]
+        return l["reason"]
+
     def shortages():
+        pdf.running = ""
         short = [p for p in r["parts"] if (p["shortBeforeSubstitutes"] or 0) > 0]
         pdf.add_page()
         title("Parts that run short",
@@ -276,9 +301,9 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
               f"the rest ({num(s['uncoveredUnits'])} units left uncovered, {num(s['atRiskUnits'])} on switches at risk "
               f"of arriving late).")
         table((56, 26, 25, 25, 25, 25),
-              ["Part", "First short", f"Needed to {till}", "Short as ordered", "Covered by substitutes", "Left to cover"],
+              ["Part", "First short", f"Needed to {till}", "Short as ordered", "Covered by substitutes", "Left for switches"],
               [[p["name"], day(p["firstShort"]), num(p["needed"]), num(p["shortBeforeSubstitutes"]),
-                num(p["substitutedUnits"]), (num(p["shortUnits"]), late) if p["shortUnits"] else "0"] for p in short],
+                num(p["substitutedUnits"]), num(p["shortUnits"])] for p in short],
               align=("LEFT", "LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"), empty="Nothing runs short.")
         heading("Approved substitutes used")
         note("Baskets that may take another part in place of a short one take it only from lots that would otherwise be "
@@ -381,6 +406,7 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
     run = {"summary": summary, "calls": calls, "shortages": shortages, "notice": notice, "dock": dock}
     for name in sections.split(","):
         run[name]()
+        pdf.running = ""
     return bytes(pdf.output())
 }
 

@@ -26,15 +26,18 @@ Usage: python3 tests/check_po_review.py <dataset dir> [base url]
 import base64
 import csv
 import json
+import os
 import math
 import sys
+import time
 import urllib.request
 from collections import defaultdict
 from datetime import date, timedelta
 
 DATASET = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:52773"
-AUTH = "Basic " + base64.b64encode(b"SuperUser:SYS").decode()
+# The login the checks sign in with: IRIS_USER / IRIS_PASSWORD, or the image's SuperUser / SYS.
+AUTH = "Basic " + base64.b64encode((os.environ.get("IRIS_USER", "SuperUser") + ":" + os.environ.get("IRIS_PASSWORD", "SYS")).encode()).decode()
 TODAY, HORIZON, MARGIN = date(2026, 12, 11), date(2027, 1, 31), 21
 TARGET, MIN_SHIPMENTS, CAP, CLOSED = 90, 5, 10, {date(2026, 12, 25), date(2027, 1, 1)}
 failures = []
@@ -220,7 +223,9 @@ def worst_late(sup, n):
 for uid, l in po_lines.items():
     changeable = l["status"] == "Open" and l["shipBy"] >= TODAY
     unused = l["open"] - l["used"]
-    l["decision"] = ("Keep" if unused < 0.5 else "Ask" if not changeable else "Reduce" if l["used"] >= 0.5 else "Stop")
+    # Keep when less than one whole unit would be spare: cutting the line would leave it short.
+    keep_all = unused < 0.5 or math.ceil(l["used"] - 1e-9) >= l["open"]
+    l["decision"] = ("Keep" if keep_all else "Ask" if not changeable else "Reduce" if l["used"] >= 0.5 else "Stop")
 tranches = sorted(({"part": p, "by": max(w, first), "units": math.ceil(u - 1e-9)}
                    for p, (first, weeks) in short.items() for w, u in weeks.items() if u > 0),
                   key=lambda t: (t["by"], t["part"]))
@@ -331,11 +336,46 @@ check("supplier calls whose counts differ from the review", wrong, [])
 status, again = call("POST", "/api/openorders/v1/po-review/refresh")
 check("reviewing again changes no Issue", {k: v for k, v in again["issues"].items() if v}, {})
 first = sorted(u for u in buy if u.startswith("BUY-SUPPLIER-"))[0]
-call("POST", f"/api/SC/scbi/v1/closeissue/{first}", {"comment": "Called them this morning"})
-status, again = call("POST", "/api/openorders/v1/po-review/refresh")
-check("an Issue a person closed stays closed", again["issues"]["kept closed"], [first])
-status, _ = call("PUT", f"/api/SC/scdata/v1/issues/{first}", {**buy[first], "status": "open"})
-check("reopened for the next run", status in (200, 201), True)
+# A call waits for the buyer's answer (SCO issue analysis + workflow, see check_calls.py): it is closed by
+# picking how the call ended. "No change" changes nothing in SCO, so the review's figures stay as they are.
+def priced(uid, seconds=240):
+    end = time.time() + seconds
+    while time.time() < end:
+        i = call("GET", f"/api/SC/scdata/v1/issues/{uid}")[1]
+        if i["status"] == "workflow" and (i.get("latestAnalysis") or {}).get("status") == "workflow":
+            return i
+        time.sleep(3)
+    return None
+waiting = priced(first)
+check("the call waits for the buyer, its options priced by SCO", waiting is not None, True)
+check("closing a call that waits for an answer is refused", call("POST", f"/api/openorders/v1/calls/{first}/close", {"comment": "x"})[0], 409)
+check("a note longer than SCO keeps is refused", call("POST", f"/api/openorders/v1/calls/{first}/decide", {"option": "C", "comment": "x" * 501})[0], 400)
+no_change = next((o["optionNumber"] for o in (waiting or {}).get("latestAnalysis", {}).get("scenarios", []) if o["optionName"] == "No change"), "C")
+try:
+    status, _ = call("POST", f"/api/openorders/v1/calls/{first}/decide", {"option": no_change, "comment": "Called them this morning"})
+    check("POST /calls/{uid}/decide is accepted", status, 202)
+    end, closed = time.time() + 60, None
+    while time.time() < end and not closed:
+        i = call("GET", f"/api/SC/scdata/v1/issues/{first}")[1]
+        closed = i if i["status"] == "closed" else None
+        time.sleep(2)
+    check("SCO closes the call with the buyer's note", (closed or {}).get("resolutionNote"), "Called them this morning")
+    # The decision starts a review of its own; while it runs, another answers 409 and asks to try again.
+    end = time.time() + 180
+    status, again = call("POST", "/api/openorders/v1/po-review/refresh")
+    while status == 409 and time.time() < end:
+        time.sleep(5)
+        status, again = call("POST", "/api/openorders/v1/po-review/refresh")
+    check("reviewing again after the decision", status, 200)
+    check("an Issue a person closed stays closed", again["issues"]["kept closed"], [first])
+finally:
+    status, _ = call("POST", f"/api/openorders/v1/calls/{first}/undo")
+check("undone and reopened for the next run", status, 200)
+check("only Open Orders calls can be closed here", call("POST", "/api/openorders/v1/calls/CUST-1/close", {})[0], 404)
+status, kpi = call("GET", "/api/openorders/v1/kpi/InboundNotNeeded")
+check("GET /kpi/{name} gives the definition and values", (status, kpi and kpi["definition"].get("name"), bool(kpi and kpi["values"])),
+      (200, "InboundNotNeeded", True))
+check("GET /kpi only serves Open Orders' KPIs", call("GET", "/api/openorders/v1/kpi/NoSuchKpi")[0], 404)
 
 print()
 print("All checks passed" if not failures else f"{len(failures)} check(s) failed: {', '.join(failures)}")

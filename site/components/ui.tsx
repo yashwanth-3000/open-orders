@@ -20,6 +20,7 @@ export const UserCheck = ico(<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v
 export const Box = ico(<><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></>);
 export const Down = ico(<><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></>);
 export const Split = ico(<><path d="M16 3h5v5" /><path d="M8 3H3v5" /><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3" /><path d="m15 9 6-6" /></>);
+export const Close = ico(<><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>);
 export const Up = ico(<><path d="M12 21V9" /><path d="m7 14 5-5 5 5" /><path d="M5 3h14" /></>);
 
 export const PAGES: [string, string][] = [
@@ -57,7 +58,8 @@ export function Foot({ home = false }: { home?: boolean }) {
               <b>Project</b>
               <ul>
                 <li>{home ? <a href="#what"><RollText text="What it does" /></a> : <Link href="/"><RollText text="Home" /></Link>}</li>
-                <li><a href={DASHBOARD} target="_blank" rel="noopener"><RollText text="IRIS BI dashboard" /></a></li>
+                <li className="foot-dash"><a href={DASHBOARD} target="_blank" rel="noopener" aria-describedby="dash-note"><RollText text="IRIS BI dashboard" /><span className="sr"> (opens in a new tab)</span></a>
+                  <span id="dash-note" className="foot-hint">Asks for the same SCO login</span></li>
                 <li><a href={GITHUB} target="_blank" rel="noopener"><RollText text="GitHub" /></a></li>
               </ul>
             </nav>
@@ -86,31 +88,33 @@ export type Col = string | { label: string; num?: boolean; cls?: string };
 export type Cell = ReactNode | { node: ReactNode; cls: string };
 const isCell = (c: Cell): c is { node: ReactNode; cls: string } => !!c && typeof c === "object" && "cls" in (c as object) && "node" in (c as object);
 
-export function Table({ head, rows, empty = "Nothing here." }: { head: Col[]; rows: Cell[][]; empty?: string }) {
+export function Table({ head, rows, foot, empty = "Nothing here.", stack = false, label }: {
+  head: Col[]; rows: Cell[][]; foot?: Cell[]; empty?: string; stack?: boolean; label?: string;
+}) {
   const meta = head.map((c) => (typeof c === "string" ? { label: c } : c));
+  const row = (r: Cell[], Tag: "td" | "th" = "td") => r.map((cell, i) => {
+    let cls = [meta[i]?.num ? "num" : "", meta[i]?.cls || ""].join(" ").trim();
+    let node: ReactNode = cell as ReactNode;
+    if (isCell(cell)) { cls = (cls + " " + cell.cls).trim(); node = cell.node; }
+    return Tag === "th"
+      ? <th key={i} scope="row" className={cls || undefined} data-label={stack ? meta[i]?.label : undefined}>{node}</th>
+      : <td key={i} className={cls || undefined} data-label={stack ? meta[i]?.label : undefined}>{stack ? <span className="cell">{node}</span> : node}</td>;
+  });
   return (
-    <div className="table-wrap">
+    <div className={"table-wrap" + (stack ? " stack" : "")} role={label ? "region" : undefined} aria-label={label} tabIndex={label ? 0 : undefined}>
       <table>
-        <thead><tr>{meta.map((c, i) => <th key={i} className={c.num ? "num" : undefined}>{c.label}</th>)}</tr></thead>
+        <thead><tr>{meta.map((c, i) => <th key={i} scope="col" className={c.num ? "num" : undefined}>{c.label}</th>)}</tr></thead>
         <tbody>
           {!rows.length && <tr><td colSpan={head.length} className="muted">{empty}</td></tr>}
-          {rows.map((r, j) => (
-            <tr key={j}>
-              {r.map((cell, i) => {
-                let cls = [meta[i].num ? "num" : "", meta[i].cls || ""].join(" ").trim();
-                let node: ReactNode = cell as ReactNode;
-                if (isCell(cell)) { cls = (cls + " " + cell.cls).trim(); node = cell.node; }
-                return <td key={i} className={cls || undefined}>{node}</td>;
-              })}
-            </tr>
-          ))}
+          {rows.map((r, j) => <tr key={j}>{row(r)}</tr>)}
         </tbody>
+        {foot && rows.length > 0 && <tfoot><tr>{row(foot)}</tr></tfoot>}
       </table>
     </div>
   );
 }
 
-export function Legend({ items }: { items: { label: string; color?: string; kind?: "dash" | "dot" | "band" }[] }) {
+export function Legend({ items }: { items: { label: string; color?: string; kind?: "dash" | "dot" | "band" | "outline" }[] }) {
   return (
     <div className="legend">
       {items.map((x) => (
@@ -120,6 +124,13 @@ export function Legend({ items }: { items: { label: string; color?: string; kind
   );
 }
 
-export function LoadError({ error }: { error: string | null }) {
-  return error ? <p className="error load-error">{error}</p> : null;
+/** One clear message for a part of a page that did not load, with a button that asks again. */
+export function LoadError({ error, onRetry, what, quiet = false }: { error: string | null; onRetry?: () => void; what?: string; quiet?: boolean }) {
+  if (!error) return null;
+  return (
+    <div className="load-error" role={quiet ? undefined : "alert"}>
+      <p className="error">{what ? "Could not load " + what + ". " : ""}{error}</p>
+      {onRetry && <button type="button" className="small-btn" onClick={onRetry}>Try again</button>}
+    </div>
+  );
 }

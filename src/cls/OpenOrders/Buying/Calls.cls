@@ -14,6 +14,10 @@ Class OpenOrders.Buying.Calls
 
 Parameter PREFIX = "BUY-";
 
+/// The SCO issue analysis process every call names: it prices the ways a call can end and asks the
+/// buyer which one it was (OpenOrders.BP.CallAnalysis).
+Parameter PROCESS = "OpenOrders.BP.CallAnalysis";
+
 ClassMethod Raise() As %String [ Language = python ]
 {
     import iris, json
@@ -49,7 +53,7 @@ ClassMethod Raise() As %String [ Language = python ]
         c[decision] += 1
         c["stopValue"] += float(open_value) if decision == "Stop" else 0
         if decision != "Ask":
-            when = max(today, to_day(ship_by))
+            when = max(today, to_day(ship_by) or today)
             c["first"] = min(c["first"] or when, when)
         if switch_to:
             c["to"].add(short_name(switch_to))
@@ -82,16 +86,19 @@ ClassMethod Raise() As %String [ Language = python ]
     for part, sub, first, last, baskets, covered, used in swaps:
         first, last, baskets = to_day(first), to_day(last), int(baskets)
         what = f"{baskets} basket{'s' if baskets > 1 else ''}"
+        span = f"{first.day} {first:%b}\u2013{last.day} {last:%b}"     # 22 Dec–5 Jan, as the web page writes dates
         wanted[f"{prefix}SUBSTITUTE-{part}-{sub}"] = {
             "description": fit(
-                f"Use {short_name(sub)} for {short_name(part)} in {what}, {first:%d %b}-{last:%d %b}: covers "
-                f"{float(covered):,.0f}, with {float(used):,.0f} due for write-off",
-                f"Use {short_name(sub)} for {short_name(part)}, {first:%d %b}-{last:%d %b}: covers {float(covered):,.0f}"),
+                f"Use {short_name(sub)} for {short_name(part)} in {what}, {span}: covers "
+                f"{float(covered):,.0f} with {float(used):,.0f} otherwise written off",
+                f"Use {short_name(sub)} for {short_name(part)}, {span}: covers {float(covered):,.0f}"),
             "triggerType": "externalEvent", "impactedObjectType": "Product", "impactedObjectId": part,
             "severity": 1, "urgency": urgency(first),
         }
 
-    return iris.cls("OpenOrders.Util.Issues").Sync(prefix, json.dumps(wanted), "the latest purchase order review no longer calls for it.")
+    process = iris.cls("OpenOrders.Buying.Calls")._GetParameter("PROCESS")
+    return iris.cls("OpenOrders.Util.Issues").Sync(prefix, json.dumps(wanted), "the latest purchase order review no longer calls for it.",
+                                                   "No longer needed:", process)
 }
 
 }

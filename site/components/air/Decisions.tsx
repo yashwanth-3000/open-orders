@@ -76,7 +76,7 @@ export default function Decisions() {
                 <div className="dc-title"><h3 className="dc-name">{c.key}</h3><DcStage k={k as 0 | 1 | 2} /></div>
                 <div className="dc-price">
                   <DcRoll text={mode === "value" ? usd(d[c.key].value) : num(d[c.key].lines)} />
-                  <span className="dc-unit">{mode === "value" ? "/ of open value" : "/ lines"}</span>
+                  <span className="dc-unit">{mode === "value" ? "open value" : "lines"}</span>
                 </div>
               </div>
               <ul className="dc-rules">{c.rules.map((r) => <RuleRow key={r.text} r={r} />)}</ul>

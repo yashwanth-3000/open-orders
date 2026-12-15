@@ -11,15 +11,16 @@ import { useReducedMotion } from "@/lib/hooks";
 
 export type Part = 0 | 1 | 2; // 0 roots, 1 trunk and branches, 2 canopy
 type Kind = "node" | "hub" | "cluster";
-type TreeNode = { id: string; x: number; y: number; part: Part; kind: Kind; side?: "l" | "r" };
+// ndy: how far the label moves up or down on a narrow canvas (under 500px), where the roots sit close together.
+type TreeNode = { id: string; x: number; y: number; part: Part; kind: Kind; side?: "l" | "r"; ndy?: number };
 export type TreeLabels = Record<string, { name: string; sub: string }>;
 
 // The tree in its own units: the fork at the top of the trunk is (0, 0), y grows downwards; 1 unit = 1px on
 // a 700px wide canvas.
 export const NODES: TreeNode[] = [
   { id: "hub", x: 0, y: 294, part: 0, kind: "hub" },
-  { id: "po", x: -205, y: 346, part: 0, kind: "node", side: "l" },
-  { id: "ship", x: -108, y: 394, part: 0, kind: "node", side: "l" },
+  { id: "po", x: -205, y: 346, part: 0, kind: "node", side: "l", ndy: -16 },
+  { id: "ship", x: -108, y: 394, part: 0, kind: "node", side: "l", ndy: 14 },
   { id: "stock", x: 196, y: 362, part: 0, kind: "node", side: "r" },
   { id: "need", x: 0, y: 0, part: 1, kind: "node", side: "r" },
   { id: "cover", x: -146, y: -90, part: 1, kind: "node", side: "l" },
@@ -262,7 +263,8 @@ export default function DotTree({ mode, active = 1, labels, className, style }: 
             if (tw === undefined) { tw = tag.offsetWidth; widths.set(n.id, tw); }
             const lx = n.side === "l" ? Math.max(tw + 4, x - off) : Math.min(W - 4 - tw, x + off);
             const fade = Math.max(0, Math.min(1, (y - 24) / 50, (H - y - 30) / 50));
-            tag.style.transform = `translate(${Math.round(lx)}px, ${Math.round(y - 15)}px)${n.side === "l" ? " translateX(-100%)" : ""}`;
+            const dy = W < 500 ? n.ndy ?? 0 : 0;
+            tag.style.transform = `translate(${Math.round(lx)}px, ${Math.round(y - 15 + dy)}px)${n.side === "l" ? " translateX(-100%)" : ""}`;
             tag.style.opacity = String(fade);
           }
         }

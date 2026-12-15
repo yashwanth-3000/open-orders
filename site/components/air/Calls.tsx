@@ -7,7 +7,10 @@
 import { animate, motion, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { SNAP } from "@/lib/figures";
-import { MIDDOT } from "@/lib/format";
+import { RSQUO } from "@/lib/format";
+
+const LDQUO = "\u201c";
+const RDQUO = "\u201d";
 import { useOnScreen, useReducedMotion } from "@/lib/hooks";
 import { Corners, Guides } from "./kit";
 import { Wordmark } from "./marks";
@@ -21,10 +24,15 @@ function words(c: Call): string[] {
   return text.split(" ");
 }
 
+/** How many of the supplier's open lines the call is about: "switch 3 …, stop 27 ($51,075), ask about 7" -> 37. */
+function lines(c: Call): number {
+  return [...c.description.matchAll(/(?:switch|stop|reduce|ask about) (\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
+}
+
 const CALLS = (SNAP.callList as Call[])
   .filter((c) => c.supplier)
   .sort((a, b) => a.objectId.localeCompare(b.objectId))
-  .map((c) => ({ ...c, name: c.supplier as string, words: words(c) }));
+  .map((c) => ({ ...c, name: c.supplier as string, words: words(c), lines: lines(c) }));
 const N = CALLS.length;
 const mod = (v: number) => ((v % N) + N) % N;
 
@@ -95,13 +103,14 @@ function Quote({ call, active, play, reduced }: { call: (typeof CALLS)[number]; 
   return (
     <figure className="cl-quote" aria-hidden={!active} data-on={active || undefined}>
       <blockquote className="cl-text">
-        <motion.span key={"o" + String(play)} className="cl-mark cl-open" {...word(0)}>&quot;</motion.span>
+        <motion.span key={"o" + String(play)} className="cl-mark cl-open" {...word(0)}>{LDQUO}</motion.span>
         {call.words.map((w, i) => (
           <span key={i + w + String(play)}>
-            <motion.span className="cl-word" {...word(i)}>{w}</motion.span>{" "}
+            {i > 0 && " "}
+            <motion.span className="cl-word" {...word(i)}>{w}</motion.span>
           </span>
         ))}
-        <motion.span key={"c" + String(play)} className="cl-mark" {...word(n - 1)}>&quot;</motion.span>
+        <motion.span key={"c" + String(play)} className="cl-mark" {...word(n - 1)}>{RDQUO}</motion.span>
       </blockquote>
       <motion.figcaption
         key={"a" + String(play)}
@@ -113,7 +122,7 @@ function Quote({ call, active, play, reduced }: { call: (typeof CALLS)[number]; 
         <span className="cl-avatar" aria-hidden><Wordmark id={call.objectId} name={call.name} size={18} /></span>
         <span className="cl-who">
           <span className="cl-name">{call.name}</span>
-          <span className="cl-role">Severity {call.severity} {MIDDOT} urgency {call.urgency} {MIDDOT} {call.objectId}</span>
+          <span className="cl-role">The buyer{RSQUO}s call about {call.lines} open lines</span>
         </span>
       </motion.figcaption>
     </figure>

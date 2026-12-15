@@ -25,6 +25,11 @@
 /// that would otherwise be written off unused: lots first expiring first, while they can still ship.
 /// Taking units a lot would have lost anyway never touches the substitute's own demand, so its
 /// projection and its purchase order lines stay exactly as they were.
+/// An alternate row whose effectiveEndDate has passed is not used: that is how a buyer's "do not use
+/// this substitute" is recorded in SCO (OpenOrders.Buying.CallOptions).
+///
+/// <h3>Cancelled lines</h3>
+/// A purchase order line whose status is CANCELLED (a stop the supplier agreed to) is not on order.
 Class OpenOrders.Buying.Projection
 {
 
@@ -51,12 +56,15 @@ ClassMethod Run() As %String [ Language = python ]
 
     # ---- master data
     parts = [p for (p,) in q("SELECT %EXACT(uid) FROM SC_Data.Product WHERE uid %STARTSWITH 'PART' ORDER BY uid")]
+    projected = set(parts)
     cost = {p: float(c) for p, c in q("SELECT %EXACT(uid), standardCost FROM SC_Data.Product WHERE standardCost IS NOT NULL")}
     bom = defaultdict(dict)
     alternates = defaultdict(list)                       # part -> [(basket, substitute, units per part unit)]
-    for basket, item, n, alt, instead in q("SELECT %EXACT(productId), %EXACT(itemId), quantity, isAlternate, "
-                                           "%EXACT(substituteFor) FROM SC_Data.BOM ORDER BY productId, uid"):
+    for basket, item, n, alt, instead, ends in q("SELECT %EXACT(productId), %EXACT(itemId), quantity, isAlternate, "
+                                                 "%EXACT(substituteFor), effectiveEndDate FROM SC_Data.BOM ORDER BY productId, uid"):
         if int(alt or 0) == 1:
+            if ends and day(ends) <= TODAY:
+                continue                                 # a substitute the buyer turned down (or one that has expired)
             alternates[instead].append((basket, item, float(n)))
         else:
             bom[basket][item] = float(n)
@@ -68,11 +76,13 @@ ClassMethod Run() As %String [ Language = python ]
     # ---- demand per basket per day
     forecast = defaultdict(lambda: defaultdict(float))
     for basket, start, length, qty in q("SELECT %EXACT(productId), startDate, timeFrameDays, quantity FROM SC_Data.DemandPlan"):
-        n = int(length)
+        n = int(length or 0)
+        if not start or n <= 0:
+            continue                                     # a plan with no start or length forecasts nothing
         for i in range(n):
             x = day(start) + timedelta(days=i)
             if TODAY <= x <= HORIZON:
-                forecast[basket][x] += float(qty) / n
+                forecast[basket][x] += float(qty or 0) / n
     shipped_sales = defaultdict(float)
     for line, qty in q("SELECT %EXACT(salesOrderLineId), quantityShipped FROM SC_Data.SalesShipmentLine"):
         shipped_sales[line] += float(qty or 0)
@@ -80,9 +90,9 @@ ClassMethod Run() As %String [ Language = python ]
     for line, basket, qty, committed in q(
             "SELECT %EXACT(l.uid), %EXACT(l.productId), l.quantity, o.committedShipDate FROM SC_Data.SalesOrderLine l "
             "JOIN SC_Data.SalesOrder o ON o.uid = l.salesOrderId WHERE o.orderStatus IN ('OPEN', 'PARTIALSHIP')"):
-        left = float(qty) - shipped_sales[line]
+        left = float(qty or 0) - shipped_sales[line]
         if left > 0:
-            x = max(TODAY, day(committed))
+            x = max(TODAY, day(committed) or TODAY)      # no committed date: wanted now
             if x <= HORIZON:
                 ordered[basket][x] += left
     need = defaultdict(lambda: defaultdict(float))       # part -> day -> units
@@ -105,13 +115,14 @@ ClassMethod Run() As %String [ Language = python ]
     lots = defaultdict(list)
     for uid, part, qty, expires in q("SELECT %EXACT(uid), %EXACT(productId), quantity, expirationDate "
                                      "FROM SC_Data.ProductInventory WHERE quantity > 0"):
-        lots[part].append({"uid": uid, "exp": day(expires), "qty": float(qty), "q0": float(qty)})
+        # A lot without an expiry date never expires.
+        lots[part].append({"uid": uid, "exp": day(expires) or date.max, "qty": float(qty), "q0": float(qty)})
     receipts = defaultdict(list)
     for ship, part, qty, eta in q(
             "SELECT %EXACT(s.uid), %EXACT(l.productId), l.quantityShipped, s.estimatedTimeOfArrival "
             "FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId "
             "WHERE s.actualTimeOfArrival IS NULL"):
-        receipts[part].append({"date": max(TODAY, day(eta)), "qty": float(qty), "ref": ship, "line": None})
+        receipts[part].append({"date": max(TODAY, day(eta) or TODAY), "qty": float(qty or 0), "ref": ship, "line": None})
     shipped_po = defaultdict(float)
     for line, qty in q("SELECT %EXACT(purchaseOrderLineId), quantityShipped FROM SC_Data.SupplyShipmentLine"):
         shipped_po[line] += float(qty or 0)
@@ -119,13 +130,16 @@ ClassMethod Run() As %String [ Language = python ]
     for line, po, supplier, part, qty, status, ship_by, wanted in q(
             "SELECT %EXACT(l.uid), %EXACT(o.uid), %EXACT(o.supplierId), %EXACT(l.productId), l.quantity, o.orderStatus, "
             "o.requestedShipDate, o.requestedDeliveryDate FROM SC_Data.PurchaseOrderLine l "
-            "JOIN SC_Data.PurchaseOrder o ON o.uid = l.purchaseOrderId WHERE o.orderStatus IN ('OPEN', 'PARTIALSHIP')"):
-        left = float(qty) - shipped_po[line]
-        if left <= 0:
-            continue
-        po_lines[line] = {"po": po, "supplier": supplier, "part": part, "status": status.upper(),
-                          "shipBy": day(ship_by), "wanted": day(wanted), "open": left, "used": 0.0, "firstUsed": None}
-        receipts[part].append({"date": max(TODAY, day(wanted)), "qty": left, "ref": po, "line": line})
+            "JOIN SC_Data.PurchaseOrder o ON o.uid = l.purchaseOrderId WHERE o.orderStatus IN ('OPEN', 'PARTIALSHIP') "
+            "AND (l.status IS NULL OR UPPER(l.status) <> 'CANCELLED')"):
+        left = float(qty or 0) - shipped_po[line]
+        if left <= 0 or part not in projected:
+            continue                                     # only the parts the baskets are made of are projected
+        # No requested delivery date: the ship date, or now; no ship date: the supplier has not been told to ship.
+        wanted = day(wanted) or day(ship_by) or TODAY
+        po_lines[line] = {"po": po, "supplier": supplier, "part": part, "status": (status or "").upper(),
+                          "shipBy": day(ship_by), "wanted": wanted, "open": left, "used": 0.0, "firstUsed": None}
+        receipts[part].append({"date": max(TODAY, wanted), "qty": left, "ref": po, "line": line})
 
     # ---- day by day, per part
     def project(part, give=None, cover=None):
@@ -270,7 +284,7 @@ ClassMethod Run() As %String [ Language = python ]
             "productId": pl["part"], "orderStatus": pl["status"],
             "openQty": pl["open"], "usedQty": round(pl["used"], 2), "unitCost": unit,
             "openValue": round(pl["open"] * unit, 2), "unneededValue": round((pl["open"] - pl["used"]) * unit, 2),
-            "changeable": 1 if pl["status"] == "OPEN" and pl["shipBy"] >= TODAY else 0,
+            "changeable": 1 if pl["status"] == "OPEN" and (pl["shipBy"] or TODAY) >= TODAY else 0,
         }
         dates = {"requestShipDate": pl["shipBy"], "requestedDelivery": pl["wanted"], "firstUsed": pl["firstUsed"]}
         cols = list(row) + [k for k, v in dates.items() if v]

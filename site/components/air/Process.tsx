@@ -36,7 +36,7 @@ export default function Process() {
               <CallChart />
               <div className="pr-legend">
                 <span className="pr-chip">{usd(SNAP.decisions.Stop.value)}</span>
-                <span>across {CALLS.length} calls</span>
+                <span>to stop, in {CALLS.length} supplier calls</span>
               </div>
             </>
           }>

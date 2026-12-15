@@ -2,15 +2,21 @@
 // the bottom. Links roll to white on hover.
 
 import Link from "next/link";
-import { SNAP } from "@/lib/figures";
+import { asOfName, CALL_COUNT, SNAP } from "@/lib/figures";
+import { NAV } from "./Header";
 import { DASHBOARD, GITHUB } from "@/components/ui";
 import { RollText } from "./kit";
 import { Mark } from "./marks";
 
+// The first column follows the bar's links in the bar's order; the second lists the desk's eight pages.
+export const DESK: [string, string][] = [
+  ["Review", "/review"], ["Calls", "/calls"], ["Shortages", "/shortages"], ["Suppliers", "/suppliers"],
+  ["Dock humidity", "/dock"], ["Lots", "/lots"], ["Show the math", "/math"], ["Print", "/print"],
+];
 const COLS: { title: string; links: [string, string, number?][] }[] = [
-  { title: "Navigate", links: [["Features", "/#features"], ["Process", "/#process"], ["Decisions", "/#decisions"], ["Trust", "/#trust"], ["FAQ", "/#faq"]] },
-  { title: "The desk", links: [["Review", "/review"], ["Calls", "/calls", SNAP.calls], ["Shortages", "/shortages"], ["Suppliers", "/suppliers"], ["Dock humidity", "/dock"]] },
-  { title: "Project", links: [["Show the math", "/math"], ["SCO dashboard", DASHBOARD], ["Source", GITHUB]] },
+  { title: "Navigate", links: NAV.map((n) => [n.label, "/#" + n.id]) },
+  { title: "The desk", links: DESK.map(([l, h]) => [l, h, h === "/calls" ? CALL_COUNT.all : undefined]) },
+  { title: "Project", links: [["SCO dashboard", DASHBOARD], ["Source", GITHUB]] },
 ];
 
 export default function Footer() {
@@ -36,7 +42,7 @@ export default function Footer() {
           </div>
         </div>
         <div className="a-foot-bar a-small">
-          <p>CrunchCo Holiday Rush data, as of {SNAP.asOf}</p>
+          <p>CrunchCo Holiday Rush data, as of {asOfName(SNAP.asOf)}</p>
           <p>Built on InterSystems Supply Chain Orchestrator</p>
         </div>
       </div>

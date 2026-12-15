@@ -24,7 +24,7 @@
 .dc-slot { overflow: hidden; }
 .dc-wheel { display: flex; flex-direction: column; }
 .dc-wheel > span { display: block; height: 34px; text-align: center; }
-.dc-unit { font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink-3); white-space: nowrap; padding-bottom: 1px; }
+.dc-unit { font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink-2); white-space: nowrap; padding-bottom: 1px; }
 
 .dc-rules { list-style: none; margin: 0; padding: 45px 50px; display: flex; flex-direction: column; gap: 10px; }
 .dc-rule { display: flex; align-items: center; gap: 20px; min-height: 21px; font: 400 15px/21px var(--font-sans), sans-serif; letter-spacing: -0.2px; color: #ededed; }

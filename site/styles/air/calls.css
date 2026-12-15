@@ -34,7 +34,7 @@
 .air .cl-slot { cursor: inherit; }
 .cl-slot .a-wordmark { pointer-events: none; }
 .cl-slot:focus-visible { outline: none; }
-.cl-slot:focus-visible > span { outline: 1px solid var(--ink-3); outline-offset: 8px; border-radius: 4px; }
+.cl-slot:focus-visible > span { outline: 2px solid var(--ink-2); outline-offset: 8px; border-radius: 4px; }
 
 /* Tablet: no heading (as on Air), the quote centred in a 680px stage. */
 @media (max-width: 1199px) {

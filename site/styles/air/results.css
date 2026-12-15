@@ -8,9 +8,8 @@
 .rs-switch { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 50px; }
 
 /* Tabs as Air draws them: the labels white at 51% until chosen, a #1f1f1f pill, 12px icons. */
-.rs-tabs { max-width: 100%; overflow-x: auto; overflow-y: hidden; border-radius: 12px; scrollbar-width: none; }
-.rs-tabs::-webkit-scrollbar { display: none; }
-.rs-tabs .a-seg { white-space: nowrap; }
+.rs-tabs { max-width: 100%; }
+.rs-tabs .a-seg { white-space: nowrap; flex-wrap: wrap; justify-content: center; max-width: 100%; }
 .rs-tabs .a-seg button { color: var(--ink); opacity: 0.51; transition: opacity 200ms var(--ease-out); }
 .rs-tabs .a-seg button:hover { color: var(--ink); opacity: 0.8; }
 .rs-tabs .a-seg button[aria-selected="true"] { opacity: 1; }
@@ -38,6 +37,9 @@
 }
 @media (max-width: 809px) {
   .rs-in { padding: 75px 24px; }
+  /* Phone: the four tabs fit on one line without their icons; narrower than that, they wrap. */
+  .rs-tabs .a-seg button { padding: 0 8px; font-size: 13px; letter-spacing: -0.3px; }
+  .rs-tabs .a-seg svg { display: none; }
   .rs-in > .a-guide:not([style*="50%"]) { display: none; }
   .rs-text { min-height: 0; font-size: 30px; line-height: 45px; letter-spacing: -1.2px; }
   .rs-mark { margin: -4px 2px 0; }

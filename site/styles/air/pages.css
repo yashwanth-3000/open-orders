@@ -1,5 +1,6 @@
-/* Pages section: Air's "Cases". A 471px showcase: a 375px row of three cards (2 : 3 : 2) between striped
-   margins (stripes 1 : 2 : 3 : 4, a tenth of the column each side), then a 96px foot with a link and a button. */
+/* Pages section: Air's "Cases". A 375px row of three cards (2 : 3 : 2) between striped margins (stripes
+   1 : 2 : 3 : 4, a tenth of the column each side), a row of five compact cards for the other pages, then a
+   96px foot with a line and a button. Names are #999 at rest and white on hover; the glyphs' outlines #5c5c5c. */
 
 .pg-show { position: relative; display: flex; flex-direction: column; }
 .pg-row { display: grid; grid-template-columns: 1fr 2fr 3fr 2fr 1fr; height: 375px; border-bottom: 0.5px solid var(--line); overflow: hidden; }
@@ -14,31 +15,42 @@
 .pg-card { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 50px 0;
   overflow: hidden; background: #000; min-width: 0; }
 .pg-card + .pg-card { border-left: 0.5px solid var(--line); }
-.pg-card:focus-visible { outline: 1px solid var(--ink-3); outline-offset: -4px; }
-.pg-label { font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: #333; transition: color 0.2s ease-out; }
-.pg-card:hover .pg-label, .pg-card:focus-visible .pg-label { color: var(--ink); }
+.air .pg-card:focus-visible, .air .pg-mini:focus-visible { outline: 2px solid var(--ink-2); outline-offset: -4px; }
+.pg-label { font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink-2); transition: color 0.2s ease-out; }
+.pg-card:hover .pg-label, .pg-card:focus-visible .pg-label, .pg-mini:hover .pg-label, .pg-mini:focus-visible .pg-label { color: var(--ink); }
 
 .pg-svg { display: block; flex: none; overflow: visible; }
 .pg-scale { --pg-s: 1; transform: scale(var(--pg-s)); }
-.pg-lines { fill: none; stroke: var(--line); stroke-width: 0.75; stroke-dasharray: 4 4; opacity: 0; transition: opacity 1s, stroke 0.35s; }
-.pg-fill { fill: #050505; fill-rule: nonzero; opacity: 0; transition: opacity 0.8s 0.7s, fill 0.35s; }
-.pg-out { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 1 2; stroke-dashoffset: 1;
+.pg-lines { fill: none; stroke: #262626; stroke-width: 0.75; stroke-dasharray: 4 4; opacity: 0; transition: opacity 1s, stroke 0.35s; }
+.pg-fill { fill: #111; fill-rule: nonzero; opacity: 0; transition: opacity 0.8s 0.7s, fill 0.35s; }
+.pg-out { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 1 2; stroke-dashoffset: 1;
   transition: stroke-dashoffset 1.4s cubic-bezier(0.65, 0, 0.35, 1), stroke 0.35s; }
 .pg-show[data-drawn] .pg-lines, .pg-show[data-drawn] .pg-fill { opacity: 1; }
 .pg-show[data-drawn] .pg-out { stroke-dashoffset: 0; }
-.pg-card:hover .pg-lines { stroke: #262626; }
-.pg-card:hover .pg-fill { fill: var(--panel); }
+.pg-card:hover .pg-lines, .pg-card:focus-visible .pg-lines { stroke: #3d3d3d; }
+.pg-card:hover .pg-fill, .pg-card:focus-visible .pg-fill { fill: var(--raised-2); }
+.pg-card:hover .pg-out, .pg-card:focus-visible .pg-out { stroke: var(--ink-2); }
+
+/* The other five pages: compact cards in one row, hairlines between them. */
+.pg-more { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 0.5px solid var(--line); }
+.pg-more li + li { border-left: 0.5px solid var(--line); }
+.pg-mini { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 30px 25px 32px; background: #000; transition: background-color 0.2s ease-out; }
+.pg-mini:hover { background: var(--panel); }
+.pg-mini-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pg-mini-arrow { display: inline-flex; color: var(--ink-2); transition: transform 260ms var(--ease-out), color 0.2s ease-out; }
+.pg-mini:hover .pg-mini-arrow { color: var(--ink); transform: translateX(3px); }
+.pg-mini-text { font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink-2); }
 
 .pg-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 96px; padding: 25px 50px; }
-.pg-link { display: inline-flex; align-items: center; gap: 15px; font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink); }
-.pg-link-arrow { display: inline-flex; }
+.pg-link { font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink-2); }
 .pg-btn .a-btn { height: 46px; padding: 12px 16px; font-size: 14px; line-height: 19.6px; letter-spacing: -0.4px; }
 
 /* Tablet: 330px cards with 40px padding, names always lit, glyphs at 72%. */
 @media (max-width: 1199px) {
   .pg-row { height: 330px; }
   .pg-card { padding: 40px 0; justify-content: center; }
-  .pg-label { color: var(--ink); }
+  .pg-card .pg-label { color: var(--ink); }
+  .pg-mini { padding: 25px 20px 28px; }
   .pg-scale { --pg-s: 0.72; }
   .pg-foot { height: 95px; }
 }
@@ -50,6 +62,9 @@
   .pg-card { height: 330px; }
   .pg-card + .pg-card { border-left: 0; border-top: 0.5px solid var(--line); }
   .pg-scale { --pg-s: 1; }
+  .pg-more { grid-template-columns: 1fr; }
+  .pg-more li + li { border-left: 0; border-top: 0.5px solid var(--line); }
+  .pg-mini { padding: 24px; }
   .pg-foot { justify-content: center; padding: 24px; height: 94px; }
   .pg-link { display: none; }
 }

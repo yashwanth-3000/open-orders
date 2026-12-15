@@ -1,36 +1,42 @@
 "use client";
 // The first screen, laid out as Air's hero: 700px tall, a 1200x600 field of squares between the rails, and a
-// centred stack 28px apart: the badge (a "Live" pill, a line of news scrolling by, an arrow), the heading, two
-// lines of text and two buttons. Then the strip of suppliers, four cells whose names change every 4 seconds.
+// centred stack 28px apart: the badge (a pill with the day the data is of, one line of news at a time fading
+// to the next, an arrow), the heading, two lines of text and two buttons. Then the strip of suppliers, four
+// cells whose names change every 4 seconds.
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useRef } from "react";
 import DotGrid from "@/components/DotGrid";
-import { SNAP, useFigures } from "@/lib/figures";
-import { num, usd } from "@/lib/format";
+import { asOfName, CALL_COUNT, SNAP, useFigures } from "@/lib/figures";
+import { dayName, num, usd } from "@/lib/format";
 import { Btn, ChevronRight, Corners, useCycle } from "./kit";
 import { Mark, Wordmark } from "./marks";
 
 export default function Hero() {
   const fig = useFigures();
+  const badgeRef = useRef<HTMLAnchorElement>(null);
   const news = [
     `${num(fig.lines)} open lines reviewed`,
-    `${usd(fig.unneeded)} not needed by 31 Jan`,
-    `${num(SNAP.calls)} supplier calls ready`,
+    `${usd(fig.unneeded)} not needed by ${dayName(SNAP.horizon, false)}`,
+    `${CALL_COUNT.all} calls: ${CALL_COUNT.supplier} supplier, ${CALL_COUNT.substitute} substitute`,
   ];
+  // One message at a time, every 3.5 seconds while the badge is on screen; the first one stays under reduced
+  // motion and before any script runs. Figures read again for a signed-in reader are live; otherwise the pill
+  // says the day the page's figures are of.
+  const [at] = useCycle(badgeRef, news.length, 3500);
+  const day = asOfName(fig.asOf).split(" ");
   return (
     <section className="a-hero" aria-labelledby="hero-title">
       <div className="a-col a-hero-in">
         <DotGrid className="dotfield a-hero-field" />
-        <Link href="/review" className="a-badge">
-          <span className="a-badge-pill">Live</span>
-          <span className="a-badge-marquee" aria-label={news.join(". ")}>
-            <span className="a-badge-track" aria-hidden>
-              {[0, 1].map((copy) => news.map((n, i) => (
-                <span key={copy + "-" + i} className="a-badge-msg"><Mark size={14} />{n}</span>
-              )))}
-            </span>
+        <Link href="/review" className="a-badge" ref={badgeRef}>
+          <span className="a-badge-pill"><span>{fig.live ? "Live" : <><span className="a-badge-of">Data of </span><span className="a-badge-wd">{day[0]} </span>{day[1]} {day[2]}</>}</span></span>
+          <span className="a-sr">{news.join(". ")}. Open the review.</span>
+          <span className="a-badge-news" aria-hidden>
+            {news.map((n, i) => (
+              <span key={i} className="a-badge-msg" data-on={i === at || undefined}><Mark size={14} />{n}</span>
+            ))}
           </span>
           <span className="a-badge-arrow" aria-hidden><ChevronRight /></span>
         </Link>

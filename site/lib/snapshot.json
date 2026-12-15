@@ -36,6 +36,10 @@
   "Gingerbread Cookies (10 ct)",
   "Dark Chocolate Santas"
  ],
+ "shortFrom": {
+  "Gingerbread Cookies (10 ct)": "2027-01-04",
+  "Dark Chocolate Santas": "2027-01-06"
+ },
  "uncovered": 0,
  "samples": {
   "Stop": {
@@ -220,20 +224,20 @@
   "Prairie Crunch Snacks"
  ],
  "call": {
-  "description": "Call Golden Oven Bakery: switch 3 to Gingerbread Cookies, stop 27 ($51,075), ask about 7",
-  "impactedObjectId": "SUP-0002",
+  "description": "Call North Pole Confections: switch 2 to Dark Chocolate Santas and Gingerbread Cookies, stop 22 ($43,240), reduce 2, ask about 6",
+  "impactedObjectId": "SUP-0001",
   "severity": 1,
   "urgency": 1,
-  "uid": "BUY-SUPPLIER-SUP-0002"
+  "uid": "BUY-SUPPLIER-SUP-0001"
  },
  "callUids": [
   "BUY-SUBSTITUTE-PART008-PART007",
+  "BUY-SUPPLIER-SUP-0001",
   "BUY-SUPPLIER-SUP-0002",
   "BUY-SUPPLIER-SUP-0003",
   "BUY-SUPPLIER-SUP-0004",
   "BUY-SUPPLIER-SUP-0005",
-  "BUY-SUPPLIER-SUP-0006",
-  "BUY-SUPPLIER-SUP-0001"
+  "BUY-SUPPLIER-SUP-0006"
  ],
  "lot": {
   "name": "Dark Chocolate Santas",
@@ -261,12 +265,21 @@
  "callList": [
   {
    "uid": "BUY-SUBSTITUTE-PART008-PART007",
-   "description": "Use Milk Chocolate Truffles for Dark Chocolate Santas in 2 baskets, 22 Dec-05 Jan: covers 3,028, with 869 due for write-off",
+   "description": "Use Milk Chocolate Truffles for Dark Chocolate Santas in 2 baskets, 22 Dec–5 Jan: covers 3,028 with 869 otherwise written off",
    "severity": 1,
    "urgency": 3,
    "objectType": "Product",
    "objectId": "PART008",
    "supplier": null
+  },
+  {
+   "uid": "BUY-SUPPLIER-SUP-0001",
+   "description": "Call North Pole Confections: switch 2 to Dark Chocolate Santas and Gingerbread Cookies, stop 22 ($43,240), reduce 2, ask about 6",
+   "severity": 1,
+   "urgency": 1,
+   "objectType": "Supplier",
+   "objectId": "SUP-0001",
+   "supplier": "North Pole Confections"
   },
   {
    "uid": "BUY-SUPPLIER-SUP-0002",
@@ -312,15 +325,6 @@
    "objectType": "Supplier",
    "objectId": "SUP-0006",
    "supplier": "Ribbon & Box Packaging"
-  },
-  {
-   "uid": "BUY-SUPPLIER-SUP-0001",
-   "description": "Call North Pole Confections: switch 2 to Dark Chocolate Santas and Gingerbread Cookies, stop 22 ($43,240), reduce 2, ask about 6",
-   "severity": 1,
-   "urgency": 1,
-   "objectType": "Supplier",
-   "objectId": "SUP-0001",
-   "supplier": "North Pole Confections"
   }
  ],
  "supplierList": [

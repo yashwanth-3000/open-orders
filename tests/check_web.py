@@ -41,7 +41,7 @@ def check(name, got, want):
 ui = (SITE / "components/ui.tsx").read_text()
 DESK = re.findall(r'\["(\w+)", "[^"]+"\]', re.search(r"PAGES[^=]*= \[(.*?)\];", ui, re.S).group(1))
 review = (SITE / "components/desk/Review.tsx").read_text()
-KPIS = re.findall(r'"(\w+)"', re.search(r"const KPIS = \[([^\]]*)\]", review).group(1))
+KPIS = re.findall(r'name: "(\w+)"', re.search(r"const KPIS\b.*?= \[(.*?)\n\];", review, re.S).group(1))
 
 # Pages: each at its own address, as UTF-8, checked again on every visit.
 assets, links = set(), set()
@@ -70,7 +70,14 @@ check("an unknown address answers 404 with the site's page", (status, headers.ge
       (404, "text/html; charset=utf-8", True))
 etag = fetch("/openorders/review/", auth=False)[1].get("ETag")
 check("an unchanged page answers 304", fetch("/openorders/review/", auth=False, headers={"If-None-Match": etag})[0], 304)
-check("addresses cannot leave the site folder", fetch("/openorders/_next/../../cls", auth=False)[0], 404)
+# Addresses that climb out of the site folder: the web server folds "../" away before IRIS sees the
+# request, and the site's own check refuses any name holding "..", so both layers are tried.
+check("addresses cannot leave the site folder",
+      [fetch(p, auth=False)[0] for p in ("/openorders/_next/../../cls", "/openorders/%2e%2e/%2e%2e/csp/sc/",
+                                         "/openorders/_next/..%2F..%2Fcls", "/openorders/review%5c..%5c..%5cindex.html")],
+      [404, 400, 404, 404])
+status, headers, body = fetch("/openorders/a..b", auth=False)
+check("the site refuses a name holding '..' itself", (status, b"<html" in body[:200].lower()), (404, True))
 check("hidden files are not served", fetch("/openorders/.gitignore", auth=False)[0], 404)
 check("the page cannot be changed", fetch("/openorders/review/", auth=False, method="POST")[0] in (404, 405), True)
 
@@ -83,10 +90,9 @@ calls = ["/api/openorders/v1/po-review", "/api/openorders/v1/suppliers", "/api/o
          "/api/openorders/v1/lots/next/PART008?shipDate=2026-12-11&minDays=21",
          "/api/openorders/v1/lots/next/PART008?shipDate=2026-12-11&minDays=21&quantity=200",
          "/api/SC/scdata/v1/issues", "/api/SC/scdata/v1/products",
-         "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier",
-         "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=notice"]
-for name in KPIS:
-    calls += [f"/api/SC/scbi/v1/kpi/definitions/{name}", f"/api/SC/scbi/v1/kpi/values/{name}"]
+         "/api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=supplier",
+         "/api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=notice"]
+calls += [f"/api/openorders/v1/kpi/{name}" for name in KPIS]
 bad = [c for c in calls if fetch(c)[0] != 200]
 check(f"API calls the pages make ({len(calls)})", bad, [])
 for sections in ("", "?sections=dock,calls,summary"):

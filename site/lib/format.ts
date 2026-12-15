@@ -3,6 +3,7 @@
 export const NDASH = "–";
 export const MIDDOT = "·";
 export const TIMES = "×";
+export const DIVIDE = "÷";
 export const RSQUO = "’";
 export const HELLIP = "…";
 

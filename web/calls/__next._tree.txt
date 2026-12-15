@@ -1,6 +1,7 @@
-:HL["/openorders/_next/static/chunks/0hly3ux4tqeie.css","style"]
+:HL["/openorders/_next/static/chunks/1ap4rp26grrwu.css","style"]
 :HL["/openorders/_next/static/media/inter_latin-s.p.27fa3ydrbgk29.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/openorders/_next/static/media/logo.089ss17i-k8qa.png","image"]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":"calls","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(desk)","h":96,"c":"$Q2"}]]
-0:{"b":"qNGY97hZ0nHlCcHBiMf-m","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"cRO785LmodmkRRfxLsevO","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

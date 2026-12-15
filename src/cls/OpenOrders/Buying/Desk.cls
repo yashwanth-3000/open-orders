@@ -38,6 +38,17 @@ ClassMethod Refresh(wait As %Integer = 60) As %String
     return result.%ToJSON()
 }
 
+/// The review after a buyer's decision, started as a background job by OpenOrders.BP.CallAnalysis.
+/// Waits up to two minutes for a review already running; a failure is logged, not thrown.
+ClassMethod RefreshAfterDecision()
+{
+    try {
+        do ..Refresh(120)
+    } catch ex {
+        do ##class(%SYS.System).WriteToConsoleLog("Open Orders: review after a decision failed: "_ex.DisplayString(), 0, 1)
+    }
+}
+
 /// Waits up to <var>wait</var> seconds for any review to finish and keeps one from starting until
 /// EndRead() is called. Returns 0 if the review did not finish in time.
 ClassMethod BeginRead(wait As %Integer = 30) As %Boolean
