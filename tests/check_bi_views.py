@@ -152,6 +152,40 @@ check("BuyerCalls: every BUY- and DAMPDOCK- Issue, with its status", {v["IssueId
 check("BuyerCalls: supplier of each call",
       {v["IssueId"]: v["SupplierId"] for v in view if v["Kind"] == "Supplier call"},
       {i["uid"]: i["uid"][len("BUY-SUPPLIER-"):] for i in issues if i["uid"].startswith("BUY-SUPPLIER-")})
+shipment_supplier = {r["ID"]: r["SupplierId"] for r in rows("supplyShipments.csv")}
+
+
+def call_supplier(issue):
+    """The supplier a buyer's call is about: named in a supplier call's uid, or the supplier of the
+    shipment a damp-dock call is about. A substitute has no single supplier."""
+    if issue["uid"].startswith("BUY-SUPPLIER-"):
+        return issue["uid"][len("BUY-SUPPLIER-"):]
+    if issue.get("impactedObjectType") == "SupplyShipment":
+        return shipment_supplier.get(issue.get("impactedObjectId"))
+    return None
+
+
+check("BuyerCalls: damp-dock calls carry their shipment's supplier",
+      {v["IssueId"]: v["SupplierId"] or None for v in view if v["Kind"] == "Damp dock"},
+      {i["uid"]: call_supplier(i) for i in issues if i["uid"].startswith("DAMPDOCK-")})
+check("BuyerCalls: supplier name of each call, empty for substitutes",
+      {v["IssueId"]: v["Supplier"] or None for v in view},
+      {i["uid"]: supplier_names.get(call_supplier(i)) for i in issues})
+
+# Text columns keep their letter case when a BI tool groups by them (IRIS would otherwise group
+# by, and answer with, the uppercase collation: GOLDEN OVEN BAKERY).
+check("Grouping keeps names as stored",
+      sorted(v["Supplier"] for v in sql("SELECT Supplier FROM OpenOrders_BI.SupplierShipments GROUP BY Supplier")),
+      sorted(set(supplier_names.values())))
+check("Grouping keeps outcomes as stored",
+      sorted(v["Outcome"] for v in sql("SELECT Outcome FROM OpenOrders_BI.SupplierShipments GROUP BY Outcome")),
+      sorted({v["Outcome"] for v in sql("SELECT Outcome FROM OpenOrders_BI.SupplierShipments")}))
+check("Grouping keeps decisions as stored",
+      sorted(v["Decision"] for v in sql("SELECT Decision FROM OpenOrders_BI.POLines GROUP BY Decision")),
+      sorted(review["summary"]["decisions"]))
+check("Order status spelt as in SCO",
+      sorted(v["OrderStatus"] for v in sql("SELECT OrderStatus FROM OpenOrders_BI.POLines GROUP BY OrderStatus")),
+      sorted({o["Status"] for o in orders.values()} & {"Open", "PartialShip"}))
 
 print("\nAll checks passed" if not failures else f"\n{len(failures)} check(s) failed")
 sys.exit(1 if failures else 0)

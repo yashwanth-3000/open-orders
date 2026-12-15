@@ -115,7 +115,7 @@ The checks write to SCO, as a user would: they review again, refresh the forecas
 reopen one Issue. Run them on a test instance, not on data you care about.
 
 Each script prints one `PASS`/`FAIL` line per check and ends with `All checks passed`. The
-checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page and call sheet 34, BI views 24.
+checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page and call sheet 34, BI views 30.
 
 ### Or install with IPM
 
@@ -259,7 +259,7 @@ day by day from the snapshot day to 31 Jan 2027.
 | IPM Package Deployment | `module.xml`: `zpm "install open-orders"` installs the whole application into SCO's SC namespace: classes, web page, REST API, cubes, KPIs, dashboard, production hosts and the dataset. Tested on a fresh SCO 1.7.3 container with IPM 0.10.11, where every check passes. | + |
 | Online Demo | | |
 | Embedded Python | The projection, review, supplier notice, dock humidity physics, Issue sync and the call sheet PDF are all `[Language = python]` methods running inside IRIS. | + |
-| Business Intelligence Visualization | IRIS BI: six cubes, eight SCO Business KPIs and the dashboard *Inbound Desk*. Tableau: SQL views in the schema `OpenOrders_BI` (supplier shipments with their notice, on-time by notice and the notice each supplier needs, every PO line with its decision, order-by dates, part weeks, substitutes, dock arrivals, buyer calls), read live over JDBC with the driver inside the SCO image, and the report "pick a supplier, see how much notice it needs and its open lines, decide what to say on the call": [bi/README.md](bi/README.md). | + |
+| Business Intelligence Visualization | IRIS BI: six cubes, eight SCO Business KPIs and the dashboard *Inbound Desk*. Tableau: SQL views in the schema `OpenOrders_BI` (supplier shipments with their notice, on-time by notice and the notice each supplier needs, every PO line with its decision, order-by dates, part weeks, substitutes, dock arrivals, buyer calls), read live over JDBC with the driver inside the SCO image, and the Tableau workbook [bi/open-orders.twb](bi/open-orders.twb): pick a supplier, see how much notice it needs and its open lines, decide what to say on the call ([bi/README.md](bi/README.md)). | + |
 | Implement InterSystems Community Idea | [DPI-I-282](https://ideas.intersystems.com/ideas/DPI-I-282), "organize widgets on a list, then print". The Print view lets the buyer pick the call sheet's sections and their order, then builds a PDF to work through on the phone: one sheet per supplier, a box to tick on every line (fpdf2, inside IRIS). | + |
 | Find a bug in Supply Chain Orchestrator (first) | | |
 | Find a bug in Supply Chain Orchestrator (second) | | |
@@ -282,7 +282,7 @@ data/                 our own dataset (see data/README.md)
 weather-replay/       recorded storm week and the small service that replays it
 site/                 the web page's source, a Next.js app; npm run build writes it into web/
 web/                  the built web page, served by IRIS through OpenOrders.API.Site
-bi/                   connecting Tableau and building the supplier report
+bi/                   the Tableau workbook and how to connect it
 docs/images/          the screenshots in this README
 tests/                checks against the raw CSV files
 ```

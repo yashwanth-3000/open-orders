@@ -34,6 +34,10 @@ stop, cut or switch, and by when to order a short part from it.
 4. Pick the schema `OpenOrders_BI` and drag in the views below. A live connection follows every
    review; an extract keeps a copy that opens without the server.
 
+Or skip steps 3 and 4: open [`open-orders.twb`](open-orders.twb), the finished report, and enter
+the password when Tableau asks for it. It connects to `localhost:1972`; if you changed
+`SUPERSERVER_PORT`, change the port under **Data > Edit Data Source**.
+
 The driver registers `com.intersystems.jdbc.IRISDriver`, and Tableau finds it from the `jdbc:IRIS`
 prefix of the URL. Tableau calls this connector "limited support": it is generic JDBC, not a named
 InterSystems connector.
@@ -49,7 +53,7 @@ InterSystems connector.
 | `PartWeeks` | part and week to 31 Jan | PartId, Part, WeekStart, Needed, Arriving, ShortUnits, WrittenOff, EndStock |
 | `Substitutions` | day, basket and lot a substitute comes from | SwapDay, PartId, Part, BasketId, Basket, SubstituteId, Substitute, LotUid, LotExpires, PartUnits, SubstituteUnits, SavedValue |
 | `DockArrivals` | in-transit delivery in the forecast window | ShipmentId, SupplierId, Supplier, ETA, PeakDockHumidity, LowestPartLimit, PartsAtRisk, Parts, UnitsAtRisk, SafeFrom, Risk |
-| `BuyerCalls` | buyer's SCO Issue (`BUY-*`, `DAMPDOCK-*`) | IssueId, Kind (`Supplier call`, `Substitute`, `Damp dock`), SupplierId, Description, Severity, Urgency, Status, Raised, Closed, Note |
+| `BuyerCalls` | buyer's SCO Issue (`BUY-*`, `DAMPDOCK-*`) | IssueId, Kind (`Supplier call`, `Substitute`, `Damp dock`), SupplierId, Supplier, Description, Severity, Urgency, Status, Raised, Closed, Note |
 
 Definitions are the app's own:
 
@@ -61,24 +65,45 @@ Definitions are the app's own:
   notice, and every longer one with 5 or more shipments, reaches 90% on time.
 - **ShipmentValue** is units times the part's cost, because the dataset leaves shipment line
   values empty.
+- **Supplier in `BuyerCalls`**: a supplier call names its supplier; a damp-dock call takes the
+  supplier of the shipment it is about. A substitute has no single supplier and stays empty.
+- **Text columns keep their letter case when grouped.** IRIS groups strings by an uppercase
+  collation and would answer `GOLDEN OVEN BAKERY` to a `GROUP BY`, which is every query Tableau
+  sends; the views mark their text columns `%EXACT`.
 
 `tests/check_bi_views.py` checks every view against the raw CSV files and the app's APIs.
 
-## Building the report
+## The report
 
-The four sheets, then one dashboard:
+![Tableau dashboard: Golden Oven Bakery picked, with the notice it needs, its late shipments, its open lines by decision, the order-by dates for its short parts and its open calls in SCO](../docs/images/tableau.png)
 
-1. **On-time by notice.** `SupplierNotice`: NoticeDays on Columns, OnTimeRate on Rows, one line per
-   Supplier, a reference line at 90%, and NoticeNeeded on the label. Golden Oven Bakery and Prairie
-   Crunch Snacks need 8 days; Ribbon & Box Packaging needs 3.
-2. **Late shipments.** `SupplierShipments` filtered to `Late`: RequestedDay, ArrivedDay, DaysLate,
-   NoticeDays, Units, ShipmentValue.
-3. **Open lines to talk about.** `POLines`: one bar per Decision sized by OpenValue, then the line
-   table with Part, OpenQty, the switch (SwitchPart, SwitchQty) and Reason.
-4. **The call.** The supplier's open `BuyerCalls` row (Description) next to its `OrderBy` dates for
-   the short parts.
+[`open-orders.twb`](open-orders.twb) has one dashboard, *The supplier call*, on five live data sources:
 
-Put them on one dashboard. Use a Supplier filter (or sheet 1 as a filter action) on all four sheets,
-and Decision on sheet 3 as a highlight. Picking Golden Oven Bakery then shows that it needs 8 days'
-notice, its late shipments, the open lines to stop or switch with their value, and the order-by
-dates to give on the call.
+| Sheet | Data source | What it shows |
+|---|---|---|
+| Notice needed | `SupplierNotice` | Days of notice each supplier needs to reach 90% on time: Golden Oven Bakery and Prairie Crunch Snacks 8, Ribbon & Box Packaging 3 |
+| On time by notice | `SupplierNotice` | On-time rate by days of notice, one line per supplier, with the 90% line |
+| Late by notice | `SupplierShipments` | Late shipments by the notice they were given |
+| Open value by decision | `POLines` | Open purchase order value per decision (`Stop`, `Switch`, `Reduce`, `Ask`, `Keep`) |
+| Lines to change | `POLines` | The lines to stop, switch, reduce or ask about: part, the part to switch to, quantity and value; the reason is in the tooltip |
+| Order by | `OrderBy` | For each short week, the date to order by and whether that is already too late |
+| Buyer calls | `BuyerCalls` (open) | The supplier calls and damp-dock calls already raised in SCO |
+
+One filter action makes it a workflow: **click a supplier** in *Notice needed* and every other sheet
+shows only that supplier. Golden Oven Bakery, for example: it needs 8 days' notice, it was late 106
+times, 27 of its open lines ($51,075) can stop and 3 ($7,078) can switch, Gingerbread Cookies must
+be ordered from it by 26 Dec and Dark Chocolate Santas by 28 Dec, and SCO already holds its supplier
+call and two damp-dock calls for its deliveries.
+
+To build the same report yourself, put the views together as in the table, with one filter action
+on Supplier from `SupplierNotice` to the other four views.
+
+## IRIS over generic JDBC: what to know
+
+- **Use dates as Exact Date.** For Year, Month or Day, Tableau's SQL-92 dialect writes
+  `EXTRACT(...)`, which IRIS SQL does not have (it has `YEAR()`, `MONTH()`, `DATEPART()`). An exact
+  date is sent as the column itself.
+- **Related views with the same column name.** If you relate two views that share a column name,
+  Tableau groups by the select alias and IRIS reads that as the ambiguous column (SQLCODE -27).
+  `open-orders.twb` turns that off in its connection (`CAP_QUERY_GROUP_BY_ALIAS` = no); build new
+  sheets inside it to keep the setting.
