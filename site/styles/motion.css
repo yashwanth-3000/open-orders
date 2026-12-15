@@ -1,0 +1,5 @@
+/* The digits of a figure roll up on a wheel when it changes (components/Count.tsx, Roll). */
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; }
+.roll-digit { display: inline-block; height: 1.1765em; overflow: hidden; line-height: 1.1765em; }
+.roll-wheel { display: flex; flex-direction: column; }
+.roll-wheel > span { height: 1.1765em; }

@@ -1,0 +1,26 @@
+{
+  "name": "open-orders-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Source of the Open Orders pages. The build is written to ../web, which IRIS serves and the IPM package installs.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/publish.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "motion": "15.0.2",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

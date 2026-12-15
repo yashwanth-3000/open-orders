@@ -51,13 +51,13 @@ What it does that SCO alone does not:
   person closed stays closed, with their note.
 - **A call sheet to print.** The week's calls as a PDF with a box to tick on every line.
 
-![Review view: $444,091 of open purchase orders is not needed by 31 Jan; decision tiles and SCO's KPIs with their status](docs/images/review.png)
+![Review page: $444,091 of open purchase orders is not needed by 31 Jan, one square per open line coloured by its decision, and the review's totals](docs/images/review.png)
 
 | Parts that run short, and the substitutes used | How much notice each supplier needs |
 |---|---|
-| ![Shortages view: Gingerbread Cookies and Dark Chocolate Santas, needed vs arriving by week, and the approved substitutes used](docs/images/shortages.png) | ![Suppliers view: on-time rate by days of notice for each of the six suppliers, with the notice each one needs](docs/images/suppliers.png) |
+| ![Shortages page: Gingerbread Cookies and Dark Chocolate Santas, needed, arriving and short by week, and what substitutes cover](docs/images/shortages.png) | ![Suppliers page: on-time rate by days of notice for each of the six suppliers, with the notice each one needs](docs/images/suppliers.png) |
 | **Receiving dock humidity** | **IRIS BI dashboard** |
-| ![Dock humidity view: forecast dock and outdoor humidity, deliveries due, and the deliveries at risk](docs/images/dock.png) | ![IRIS BI dashboard Inbound Desk: supplier on-time, on-time by notice, damp dock, PO decisions, expiry, revenue](docs/images/dashboard.png) |
+| ![Dock humidity page: forecast dock and outdoor humidity, and the deliveries due, safe or at risk](docs/images/dock.png) | ![IRIS BI dashboard Inbound Desk: supplier on-time, on-time by notice, damp dock, PO decisions, expiry, revenue](docs/images/dashboard.png) |
 
 ## Quick start
 
@@ -84,7 +84,7 @@ When `docker compose ps` shows `open-orders-sco` as healthy, open:
 
 | What | Where (login `SuperUser` / `SYS`) |
 |---|---|
-| Open Orders web page | http://localhost:52773/openorders/index.html |
+| Open Orders web page | http://localhost:52773/openorders/ |
 | IRIS BI dashboard | http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Open%20Orders/Inbound%20Desk.dashboard |
 | PO review API | http://localhost:52773/api/openorders/v1/po-review |
 | Supplier notice API | http://localhost:52773/api/openorders/v1/suppliers |
@@ -115,7 +115,7 @@ The checks write to SCO, as a user would: they review again, refresh the forecas
 reopen one Issue. Run them on a test instance, not on data you care about.
 
 Each script prints one `PASS`/`FAIL` line per check and ends with `All checks passed`. The
-checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page and call sheet 15, BI views 24.
+checks cover: lots 30, dock humidity 39, KPIs 84, PO review 70, web page and call sheet 34, BI views 24.
 
 ### Or install with IPM
 
@@ -146,14 +146,14 @@ install ends. `Wait()` prints its log and ends with `Open Orders: ready`. There 
 container next to an IPM install, so the storm week is replayed from the package's own
 `weather-replay` folder.
 
-To verify: `zpm "list"` shows `open-orders 1.0.0`, the web page opens at `/openorders/index.html`,
+To verify: `zpm "list"` shows `open-orders 1.0.0`, the web page opens at `/openorders/`,
 and the checks above pass when given the instance's address as a second argument, for example
 `python3 tests/check_po_review.py dataset http://localhost:52773`.
 
 ## Try it: a morning at the buying desk
 
 1. Open the **web page** and sign in. **Review** shows the open value nobody needs by 31 Jan, the
-   decision tiles and the SCO KPIs. Click a supplier's bar to see its lines, each with what to do
+   decision tiles and the SCO KPIs. Click a segment of a supplier's bar to list its lines, each with what to do
    and why ("Order 583 Gingerbread Cookies (10 ct) on this line instead of 420 Honey Roasted Cashews").
 2. Open **Shortages**. Week by week it shows what is needed, what arrives, what is short, which
    switches and substitutes cover it, and the last day to order from each supplier if a switch
@@ -253,7 +253,7 @@ day by day from the snapshot day to 31 Jan 2027.
 
 | Bonus Title | Proof | Added |
 |---|---|---|
-| Complete the Survey | Filled in by the author. | |
+| Complete the Survey | | |
 | Build Your Own Dataset | `data/`: the receiving dock, a humidity limit per part, and the approved substitutes, loaded into SCO's own bill of materials. Made up for this project and labelled as ours; see [data/README.md](data/README.md). Also `weather-replay/`: a recorded storm week (Open-Meteo archive for Harrisburg PA, 16-22 Dec 2025, CC BY 4.0). | + |
 | Docker Container Usage | One `docker compose up -d --build` from a clean clone. The dataset is fetched at a pinned commit and checksum-verified, not committed. | + |
 | IPM Package Deployment | `module.xml`: `zpm "install open-orders"` installs the whole application into SCO's SC namespace: classes, web page, REST API, cubes, KPIs, dashboard, production hosts and the dataset. Tested on a fresh SCO 1.7.3 container with IPM 0.10.11, where every check passes. | + |
@@ -280,9 +280,10 @@ src/cls/OpenOrders/   ObjectScript and Embedded Python classes
 kpi/  dfi/            Business KPI definitions; IRIS BI pivots and dashboard
 data/                 our own dataset (see data/README.md)
 weather-replay/       recorded storm week and the small service that replays it
-web/                  the web page (static files served by IRIS)
+site/                 the web page's source, a Next.js app; npm run build writes it into web/
+web/                  the built web page, served by IRIS through OpenOrders.API.Site
 bi/                   connecting Tableau and building the supplier report
-docs/images/           the screenshots in this README
+docs/images/          the screenshots in this README
 tests/                checks against the raw CSV files
 ```
 

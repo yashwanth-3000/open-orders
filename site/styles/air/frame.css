@@ -1,0 +1,103 @@
+/* The home page's bar, hero, supplier strip, questions and foot. Sizes from the Air template. */
+
+/* ---------------------------------------------------------------- the bar */
+.a-top { position: fixed; left: 0; right: 0; top: 0; z-index: 50; transition: transform 300ms var(--ease-out); }
+.a-top.down { transform: translateY(-26px); }
+.a-announce { height: 26px; display: flex; align-items: center; justify-content: center; gap: 24px; padding: 5px 0; background: #000; }
+.a-announce p { font: 500 12px/14.4px var(--font-sans), sans-serif; letter-spacing: -0.2px; color: #fff; white-space: nowrap; }
+.a-announce a { text-decoration: underline; text-underline-offset: 2px; }
+.a-pixels { display: inline-flex; gap: 6px; }
+.a-pixels i { width: 8px; height: 8px; border-radius: 1.5px; background: #141414; box-shadow: inset 0 0 0 1px #262626; transition: background-color 400ms var(--ease-out); }
+.a-pixels i.on { background: #fafafa; box-shadow: none; }
+.a-nav { height: 78px; background: rgba(0, 0, 0, 0.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 0.5px solid var(--line); }
+.a-nav-in { width: var(--col); height: 100%; margin: 0 auto; display: flex; align-items: center; padding: 18px 0; }
+.a-nav-side { flex: 1 1 0; display: flex; align-items: center; min-width: 0; }
+.a-nav-side.end { justify-content: flex-end; }
+.a-logo { display: inline-flex; align-items: center; gap: 12px; font: 500 20px/20px var(--font-sans), sans-serif; letter-spacing: -1px; color: var(--ink); white-space: nowrap; }
+.a-menu { display: flex; align-items: center; gap: 12px; }
+.a-menu a { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 8px 16px; border-radius: 999px;
+  font: 500 15px/20px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink-2); transition: color 200ms var(--ease-out); }
+.a-menu a:hover, .a-menu a[aria-current] { color: var(--ink); }
+.a-menu a > :not(.a-menu-pill) { position: relative; }
+.a-menu-pill { position: absolute; inset: 0; border-radius: 999px; background: var(--raised); }
+.a-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 2px 6px; border-radius: 2px; background: var(--raised);
+  border-bottom: 0.5px solid #222; font: 500 10px/14px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink); }
+
+/* ---------------------------------------------------------------- hero */
+.a-hero { padding-top: 100px; }
+.a-hero-in { height: 600px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; overflow: hidden; }
+.a-hero-in > :not(canvas) { position: relative; z-index: 1; }
+.a-hero-field { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.a-badge { display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 4px 6px 4px 4px; border-radius: 999px; background: var(--panel); border: 0.5px solid var(--line); overflow: hidden; }
+.a-badge-pill { display: inline-flex; align-items: center; height: 30px; padding: 5px 14px; border-radius: 999px; background: var(--raised); border: 0.5px solid var(--line);
+  font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; }
+.a-badge-marquee { width: 95px; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 12px, #000 83px, transparent); mask: linear-gradient(90deg, transparent, #000 12px, #000 83px, transparent); }
+.a-badge-track { display: flex; gap: 42px; width: max-content; animation: a-marquee 30s linear infinite; }
+.a-badge:hover .a-badge-track { animation-play-state: paused; }
+@keyframes a-marquee { to { transform: translateX(-50%); } }
+.a-badge-msg { display: inline-flex; align-items: center; gap: 8px; font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; white-space: nowrap; }
+.a-badge-msg:last-child { margin-right: 42px; }
+.a-badge-arrow { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 999px; background: var(--raised); border: 0.5px solid var(--line); color: var(--ink); }
+.a-hero-text { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.a-hero-text .a-h1 { max-width: 700px; }
+.a-hero-text .a-lead { max-width: 360px; text-wrap: balance; }
+.a-hero-actions { display: flex; gap: 10px; }
+
+/* ---------------------------------------------------------------- supplier strip */
+.a-logos-in { height: 90px; display: grid; grid-template-columns: repeat(4, 1fr); }
+.a-logo-cell { position: relative; display: flex; align-items: center; justify-content: center; height: 90px; overflow: hidden; }
+.a-logo-swap { position: absolute; inset: 22px 0; display: flex; align-items: center; justify-content: center; }
+.a-wordmark { display: inline-flex; align-items: center; gap: 0.45em; font-weight: 600; letter-spacing: -0.04em; line-height: 1; color: var(--ink); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- questions */
+.a-faq-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); padding: 100px 0; }
+.a-faq-guides { position: absolute; inset: 0; }
+.a-faq-in > .a-h2 { padding: 0 50px; align-self: start; position: relative; }
+.a-faq-list { position: relative; background: #000; border-top: 0.5px solid var(--line); border-left: 0.5px solid var(--line); }
+.a-faq-item { border-bottom: 0.5px solid var(--line); }
+.a-faq-item h3 { margin: 0; }
+.a-faq-item button { display: flex; align-items: center; justify-content: space-between; gap: 25px; width: 100%; min-height: 84px; padding: 0 30px; text-align: left;
+  font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink); }
+.a-faq-chev { display: inline-flex; color: var(--ink-2); }
+.a-faq-answer { overflow: hidden; }
+.a-faq-answer p { padding: 0 80px 28px 30px; }
+
+/* ---------------------------------------------------------------- foot */
+.a-foot { border-top: 0.5px solid var(--line); }
+.a-foot-in { width: var(--col); margin: 0 auto; display: flex; flex-direction: column; gap: 60px; padding: 60px 0 25px; }
+.a-foot-menu { display: flex; justify-content: space-between; align-items: flex-start; padding: 0 50px; }
+.a-foot-cols { display: flex; gap: 150px; }
+.a-foot-cols nav { display: flex; flex-direction: column; gap: 15px; }
+.a-foot-cols ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.a-foot-cols li { display: flex; align-items: center; gap: 10px; height: 26px; }
+.a-foot-cols li a { font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink-2); }
+.a-foot-cols li a .a-roll > span > span { transition-duration: 380ms; }
+.a-foot-cols li a .a-roll > span > span::after { color: var(--ink); }
+.a-foot-cols li a:hover .a-roll > span > span { transform: translateY(calc(-100% - 7px)); }
+.a-foot-bar { display: flex; justify-content: space-between; gap: 25px; padding: 0 50px 0 45px; color: var(--ink-3); }
+
+/* ---------------------------------------------------------------- tablet and phone */
+@media (max-width: 1199px) {
+  .a-menu { display: none; }
+  .a-faq-in { grid-template-columns: 1fr; gap: 48px; padding: 80px 0; }
+  .a-faq-list { border-left: 0; }
+  .a-foot-cols { gap: 64px; }
+}
+@media (max-width: 809px) {
+  .a-pixels { display: none; }
+  .a-nav-in { padding: 18px 16px; width: 100%; }
+  .a-logo span { font-size: 18px; }
+  .a-hero-in { height: 600px; padding: 0 16px; }
+  .a-hero-actions { flex-direction: column; width: 100%; max-width: 320px; }
+  .a-hero-actions .a-btn { width: 100%; }
+  .a-logos-in { grid-template-columns: repeat(2, 1fr); height: 180px; }
+  .a-faq-in > .a-h2 { padding: 0 24px; }
+  .a-faq-item button { padding: 0 20px; }
+  .a-faq-answer p { padding: 0 20px 24px; }
+  .a-foot-menu { flex-direction: column; gap: 40px; padding: 0 24px; }
+  .a-foot-cols { gap: 40px; flex-wrap: wrap; }
+  .a-foot-bar { flex-direction: column; gap: 8px; padding: 0 24px; }
+}
+
+/* The desk pads its main column; the home page lays out its own column. */
+.air main { min-height: 0; padding: 0; }

@@ -1,0 +1,45 @@
+/* "What it found", after the Air template's Achievements: a centred heading, tabs, and one large statement
+   (42/65.1, 900px) whose letters go from #5c5c5c to #fafafa as it is scrolled past the middle of the window,
+   with marks set in the text at 35% until the brightening reaches them. Dashed guides at a quarter, half and
+   three quarters. */
+
+.rs-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 50px; padding: 100px 0; text-align: center; }
+.rs-in > :not(.a-guide) { position: relative; }
+.rs-switch { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 50px; }
+
+/* Tabs as Air draws them: the labels white at 51% until chosen, a #1f1f1f pill, 12px icons. */
+.rs-tabs { max-width: 100%; overflow-x: auto; overflow-y: hidden; border-radius: 12px; scrollbar-width: none; }
+.rs-tabs::-webkit-scrollbar { display: none; }
+.rs-tabs .a-seg { white-space: nowrap; }
+.rs-tabs .a-seg button { color: var(--ink); opacity: 0.51; transition: opacity 200ms var(--ease-out); }
+.rs-tabs .a-seg button:hover { color: var(--ink); opacity: 0.8; }
+.rs-tabs .a-seg button[aria-selected="true"] { opacity: 1; }
+.rs-tabs .a-seg-pill { background: var(--line); border: 0; }
+.rs-tabs .a-seg svg { width: 12px; height: 12px; flex: none; }
+
+.rs-stmt { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 40px; }
+.rs-text { width: 900px; max-width: 100%; min-height: 195.3px; font: 500 42px/65.1px var(--font-sans), sans-serif; letter-spacing: -2.52px; color: var(--ink-3); }
+.rs-word { white-space: nowrap; }
+.rs-word > span { transition: color 300ms; }
+.rs-word > span.lit { color: var(--ink); }
+.rs-mark { display: inline-block; vertical-align: middle; margin: -6px 4px 0; opacity: 0.35; transition: opacity 300ms; letter-spacing: -0.04em; }
+.rs-mark.lit { opacity: 1; }
+.rs-mark .a-wordmark { font-size: 30px; }
+.rs-glyph { font-size: 30px; }
+.rs-glyph svg { width: 0.95em; height: 0.95em; flex: none; }
+
+/* The button: Air's subtle one until the statement is lit, then the light one. */
+.rs-cta .a-btn { transition: background-color 300ms, color 300ms, border-color 300ms; }
+.rs-cta .a-btn.dark { background: var(--panel); }
+
+@media (max-width: 1199px) {
+  .rs-text { width: 100%; min-height: 171.9px; font-size: 36.96px; line-height: 57.288px; letter-spacing: -2.2176px; }
+  .rs-mark .a-wordmark, .rs-glyph { font-size: 27px; }
+}
+@media (max-width: 809px) {
+  .rs-in { padding: 75px 24px; }
+  .rs-in > .a-guide:not([style*="50%"]) { display: none; }
+  .rs-text { min-height: 0; font-size: 30px; line-height: 45px; letter-spacing: -1.2px; }
+  .rs-mark { margin: -4px 2px 0; }
+  .rs-mark .a-wordmark, .rs-glyph { font-size: 22px; }
+}

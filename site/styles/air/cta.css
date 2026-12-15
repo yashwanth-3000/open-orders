@@ -1,0 +1,24 @@
+/* Cta section: the closing call, after Air's. A 600px text column (padding 50, gap 30) over dashed guides at
+   200 and 400px, a 1px line, and a 600px picture column with the dot tree on a 500 x 420 canvas. */
+
+.ct-box { display: flex; height: 470px; }
+.ct-text { position: relative; flex: 0 0 50%; display: flex; flex-direction: column; justify-content: center; gap: 30px; padding: 50px; border-right: 1px solid var(--line); overflow: hidden; }
+.ct-text > :not(.a-guide) { position: relative; }
+.ct-h2 { font: 400 56px/70px var(--font-sans), sans-serif; letter-spacing: -2.8px; color: var(--ink); }
+.ct-btns { display: flex; gap: 10px; align-items: center; }
+.ct-btns .a-btn { height: 46px; padding: 0 16px; font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; }
+.ct-vis { flex: 1 1 50%; display: flex; justify-content: center; align-items: flex-end; padding: 50px 50px 0; min-width: 0; }
+.ct-tree { width: 100%; max-width: 500px; height: 420px; }
+
+@media (max-width: 1199px) {
+  .ct-box { height: 460px; }
+  .ct-text { padding: 40px; }
+  .ct-vis { padding: 40px 40px 0; }
+}
+@media (max-width: 809px) {
+  .ct-box { flex-direction: column; height: auto; }
+  .ct-text { flex: none; padding: 75px 24px; border-right: 0; }
+  .ct-h2 { font-size: 48px; line-height: 60px; letter-spacing: -2.4px; }
+  .ct-vis { flex: none; padding: 24px 24px 0; }
+  .ct-tree { max-width: none; height: auto; aspect-ratio: 1; }
+}

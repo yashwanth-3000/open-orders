@@ -1,0 +1,131 @@
+/* The home page, built on the Air template's measurements: a 1200px column between two hairline rails,
+   sections parted by 50px hatched bands with corner marks, 240px section headings over dashed guides, cards
+   with 50px padding, Inter at 400 for headings and 500 for text, Geist Mono for small figures.
+   Breakpoints as on Air: desktop from 1200px, tablet 810-1199 (16px gutters), phone below 810. */
+
+.air {
+  --bg: #000; --band: #030303; --line: #1f1f1f; --line-2: #222; --corner: #5c5c5c;
+  --ink: #fafafa; --ink-2: #999; --ink-3: #5c5c5c; --ink-4: #3d3d3d; --ink-5: #262626;
+  --panel: #0a0a0a; --panel-2: #0d0d0d; --raised: #171717; --raised-2: #262626;
+  --green: #4ade80; --blue: #60a5fa;
+  --col: min(1200px, calc(100vw - 32px));
+  --card-pad: 50px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  background: var(--bg); color: var(--ink);
+  font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+.air *, .air *::before, .air *::after { box-sizing: border-box; }
+.air a { color: inherit; text-decoration: none; }
+.air button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; height: auto; border-radius: 0; cursor: pointer; }
+.air button:hover, .air button:active { background: none; transform: none; }
+.air h1, .air h2, .air h3, .air p { margin: 0; }
+.air ::selection { background: #333; color: #fff; }
+
+/* ---------------------------------------------------------------- type */
+.a-h1 { font: 400 74px/90.28px var(--font-sans), sans-serif; letter-spacing: -3.7px; text-wrap: balance; }
+.a-h2 { font: 400 64px/80px var(--font-sans), sans-serif; letter-spacing: -3.2px; }
+.a-text { font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink-2); }
+.a-text b, .a-text strong { font-weight: 500; color: var(--ink); }
+.a-small { font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; }
+.a-mono { font: 400 14px/21.7px var(--font-mono), monospace; letter-spacing: -0.4px; }
+.a-lead { font: 500 18px/27.9px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink-2); }
+
+/* ---------------------------------------------------------------- the column and its rails */
+.a-col { position: relative; width: var(--col); margin: 0 auto; border-left: 0.5px solid var(--line); border-right: 0.5px solid var(--line); }
+.a-section { position: relative; }
+
+/* A band: 50px of 45-degree hatching between two sections, a hairline across the whole page on top,
+   and a corner mark (17px cross) at each of its four corners. */
+.a-band { position: relative; height: 50px; }
+.a-band::before { content: ""; position: absolute; left: 0; right: 0; top: 0; border-top: 0.5px solid var(--line); }
+.a-band > .a-col { height: 100%; background: var(--band); border-bottom: 0.5px solid var(--line); }
+.a-band > .a-col::before {
+  content: ""; position: absolute; inset: 0; background: var(--line);
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28.28' height='28.28' viewBox='0 0 28.28 28.28' preserveAspectRatio='none'%3E%3Cpath d='M -28.28 -28.28 L 56.56 56.56 M -28.28 0 L 28.28 56.56 M 0 -28.28 L 56.56 28.28' stroke='black' stroke-width='0.75' fill='none'/%3E%3C/svg%3E") 0 0 / 28.28px 28.28px;
+          mask: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28.28' height='28.28' viewBox='0 0 28.28 28.28' preserveAspectRatio='none'%3E%3Cpath d='M -28.28 -28.28 L 56.56 56.56 M -28.28 0 L 28.28 56.56 M 0 -28.28 L 56.56 28.28' stroke='black' stroke-width='0.75' fill='none'/%3E%3C/svg%3E") 0 0 / 28.28px 28.28px;
+}
+.a-corner { position: absolute; z-index: 2; width: 17px; height: 17px; pointer-events: none; }
+.a-corner::before, .a-corner::after { content: ""; position: absolute; background: var(--corner); }
+.a-corner::before { left: 8px; top: 0; width: 1px; height: 17px; }
+.a-corner::after { left: 0; top: 8px; width: 17px; height: 1px; }
+.a-corner.tl { left: -8.5px; top: -8.5px; } .a-corner.tr { right: -8.5px; top: -8.5px; }
+.a-corner.bl { left: -8.5px; bottom: -8.5px; } .a-corner.br { right: -8.5px; bottom: -8.5px; }
+
+/* Dashed guides: 1px lines, 4px on and 4px off, at set fractions of the column. */
+.a-guide { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 8px); }
+.a-hguide { position: absolute; left: 0; right: 0; height: 1px; margin-top: -0.5px; pointer-events: none;
+  background: repeating-linear-gradient(to right, var(--line) 0 4px, transparent 4px 8px); }
+.a-cross { position: absolute; z-index: 2; width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; pointer-events: none; }
+.a-cross::before, .a-cross::after { content: ""; position: absolute; background: var(--corner); }
+.a-cross::before { left: 8px; top: 0; width: 1px; height: 17px; }
+.a-cross::after { left: 0; top: 8px; width: 17px; height: 1px; }
+
+/* A section heading: 240px tall, the title centred over dashed guides, a hairline under it. */
+.a-head { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 25px;
+  padding: 80px 0; min-height: 240px; border-bottom: 0.5px solid var(--line); text-align: center; overflow: hidden; }
+.a-head > :not(.a-guide) { position: relative; }
+
+/* ---------------------------------------------------------------- buttons: letters roll up on hover */
+.a-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; height: 52px; padding: 0 18px; border-radius: 999px;
+  border: 1px solid var(--line); font: 500 15px/21px var(--font-sans), sans-serif; letter-spacing: -0.5px; white-space: nowrap; cursor: pointer;
+  transition: background-color 200ms var(--ease-out); }
+.a-btn.small { height: 42px; padding: 0 16px; }
+.a-btn.light { background: var(--ink); color: #0a0a0a; }
+.a-btn.dark { background: var(--raised); color: var(--ink); }
+.a-btn.dark:hover { background: #1c1c1c; }
+.a-btn.wide { width: 100%; justify-content: space-between; padding: 0 25px; }
+.a-btn:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 3px; }
+.a-roll { display: inline-flex; }
+.a-roll > span { position: relative; display: inline-block; overflow: hidden; padding: 3.75px 0; margin: -3.75px 0; }
+.a-roll > span > span { display: block; white-space: pre; transition: transform 420ms var(--ease-out); transition-delay: calc(var(--i) * 14ms); }
+.a-roll > span > span::after { content: attr(data-l); position: absolute; left: 0; top: calc(100% + 7px - 3.75px); white-space: pre; }
+.a-btn:hover .a-roll > span > span, a:hover > .a-btn .a-roll > span > span { transform: translateY(calc(-100% - 7px)); }
+.a-btn .a-arrow { display: inline-flex; transition: transform 260ms var(--ease-out); }
+.a-btn:hover .a-arrow { transform: translateX(3px); }
+
+/* ---------------------------------------------------------------- segmented tabs: a pill slides between them */
+.a-seg { position: relative; display: inline-flex; gap: 0; padding: 4px; border-radius: 12px; background: var(--panel); border: 0.5px solid var(--line); }
+.a-seg button { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px;
+  font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink-3); transition: color 200ms var(--ease-out); }
+.a-seg button:hover { color: var(--ink-2); }
+.a-seg button[aria-selected="true"] { color: var(--ink); }
+.a-seg button > :not(.a-seg-pill) { position: relative; }
+.a-seg-pill { position: absolute; inset: 0; border-radius: 8px; background: var(--raised); border: 0.5px solid var(--line-2); }
+.a-seg svg { width: 14px; height: 14px; }
+
+/* ---------------------------------------------------------------- cards: a picture over a short text */
+.a-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 40px; padding: var(--card-pad); overflow: hidden; }
+.a-card > .a-visual { position: relative; width: 100%; height: 260px; display: flex; align-items: center; justify-content: center; }
+.a-card > .a-text { width: 100%; }
+.a-fade-foot { position: absolute; left: -5px; right: -5px; bottom: -5px; height: 80px; background: linear-gradient(transparent, #000); pointer-events: none; z-index: 3; }
+
+/* A small panel as Air draws them: #0a0a0a, a hairline, radius 12-16. */
+.a-panel { background: var(--panel); border: 0.5px solid var(--line); border-radius: 16px; }
+.a-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--raised); color: var(--ink-2);
+  font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; }
+.a-key { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; border-radius: 5px; border: 0.5px solid var(--line-2); background: var(--panel-2);
+  font: 500 13px/1 var(--font-sans), sans-serif; color: var(--ink-2); }
+
+/* A text whose letters brighten in a wave, left to right, as on Air's "Analyzing..." line. */
+.a-wave > span { display: inline-block; white-space: pre; animation: a-wave 1.5s var(--ease-out) infinite; animation-delay: calc(var(--i) * 70ms); color: #808080; }
+@keyframes a-wave { 0%, 60%, 100% { color: #808080; transform: none; } 30% { color: #fafafa; transform: scale(1.1); } }
+
+.a-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- tablet and phone */
+@media (max-width: 1199px) {
+  .air { --card-pad: 40px; }
+  .a-h1 { font-size: 66px; line-height: 80.52px; letter-spacing: -2.64px; }
+  .a-h2 { font-size: 60px; line-height: 75px; letter-spacing: -3px; }
+  .a-head { min-height: 0; padding: 80px 24px; }
+}
+@media (max-width: 809px) {
+  .a-h1 { font-size: 52px; line-height: 62.4px; letter-spacing: -2.08px; }
+  .a-h2 { font-size: 52px; line-height: 65px; letter-spacing: -2.6px; }
+  .a-head { min-height: 0; padding: 62px 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .air *, .air *::before, .air *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}

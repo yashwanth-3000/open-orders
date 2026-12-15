@@ -1,0 +1,96 @@
+/* "Read only by design.", after Air's "Secure by design.": a 600px text half (heading, then three rows
+   between dashed rules) and a 600px picture half with a dashed centre guide. The chosen row is bright, the
+   others at 0.3 (icon) and 0.25 (text); they cross-fade in 0.5s. */
+
+.tr-stage { display: flex; align-items: stretch; overflow: hidden; }
+.tr-text { flex: 0 0 50%; display: flex; flex-direction: column; min-width: 0; }
+.tr-head { padding: 40px 0 40px 50px; min-height: 220px; }
+.tr-h2 { font: 400 56px/70px var(--font-sans), sans-serif; letter-spacing: -2.8px; color: var(--ink); }
+
+.tr-rows { display: flex; flex-direction: column; }
+.tr-rule { display: block; height: 1px; background: repeating-linear-gradient(to right, var(--line) 0 4px, transparent 4px 8px); }
+.air .tr-row { display: flex; align-items: center; justify-content: flex-start; gap: 30px; width: 100%; height: auto; min-height: 120px; padding: 35px 50px;
+  border-radius: 0; text-align: left; white-space: normal; user-select: auto; cursor: pointer; transition: none; }
+.air .tr-row:active { transform: none; }
+.tr-icon { flex: 0 0 50px; width: 50px; height: 50px; opacity: 0.3; transition: opacity 500ms ease; }
+.tr-copy { display: block; max-width: 300px; font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink-2);
+  opacity: 0.25; transition: opacity 500ms ease; }
+.tr-copy b { font-weight: 500; color: var(--ink); }
+.tr-row.is-on .tr-icon, .tr-row.is-on .tr-copy { opacity: 1; }
+.tr-row:not(.is-on):hover .tr-icon { opacity: 0.55; }
+.tr-row:not(.is-on):hover .tr-copy { opacity: 0.5; }
+.air .tr-row:focus-visible { outline: 2px solid var(--ink-2); outline-offset: -4px; }
+
+.tr-visual { position: relative; flex: 0 0 50%; display: flex; align-items: center; justify-content: center; padding: 50px; border-left: 0.5px solid var(--line); min-width: 0; }
+.tr-vline { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; margin-left: -0.5px;
+  background: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 8px); }
+.tr-hline { display: none; }
+.tr-pic { position: relative; width: 400px; max-width: 100%; }
+.tr-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* ---------------------------------------------------------------- the picture */
+.tr-svg text { font-family: var(--font-mono), monospace; }
+.tr-chip { font-size: 6px; letter-spacing: 0.4px; fill: #999; }
+.tr-svg .tr-flag { font: 500 9.5px var(--font-sans), sans-serif; letter-spacing: -0.3px; fill: var(--ink); }
+.tr-log { font-size: 5.2px; letter-spacing: -0.15px; }
+
+/* drawing in, the first time it is seen: the solid construction lines draw, the dashed ones fade in,
+   then the layers settle from the bottom up */
+.tr-draw { stroke-dasharray: 1 1; stroke-dashoffset: 1; transition: stroke-dashoffset 900ms var(--ease-out); transition-delay: calc(var(--k) * 45ms); }
+.tr-dash { stroke-dasharray: 4 4; opacity: 0; transition: opacity 700ms ease; transition-delay: calc(var(--k) * 45ms); }
+.tr-in { opacity: 0; transform: translateY(10px); transition: opacity 700ms ease, transform 900ms var(--ease-out); transition-delay: calc(900ms + var(--k) * 180ms); }
+.is-drawn .tr-draw { stroke-dashoffset: 0; }
+.is-drawn .tr-dash { opacity: 1; }
+.is-drawn .tr-in { opacity: 1; transform: none; }
+
+/* the chosen layer lit, the others dimmed */
+.tr-layer { transition: opacity 500ms ease; color: #999; }
+.tr-layer.is-off { opacity: 0.32; color: #5c5c5c; }
+
+/* the data: some squares twinkle; a ring spreads from the SCO chip while it is lit */
+.tr-tw { animation: tr-tw 3s ease-in-out infinite; }
+@keyframes tr-tw { 0%, 100% { opacity: 0.12; } 45%, 55% { opacity: 1; } }
+.tr-ring { transform-box: fill-box; transform-origin: center; opacity: 0; }
+.tr-layer.is-on .tr-ring { animation: tr-ring 2.8s cubic-bezier(0.25, 0.6, 0.3, 1) infinite; }
+@keyframes tr-ring { 0% { transform: scale(0.25); opacity: 0; } 15% { opacity: 0.9; } 100% { transform: scale(1.05); opacity: 0; } }
+
+/* the review: the markers light one after another, the flag's switch turns on */
+.tr-mark polygon { transition: fill 400ms ease; }
+.tr-layer.is-on .tr-mark polygon { animation: tr-mark 4s ease-in-out infinite; animation-delay: calc(var(--k) * 450ms + 600ms); }
+@keyframes tr-mark { 0%, 100% { fill: #262626; } 12%, 60% { fill: #fafafa; } }
+.tr-knob { transition: transform 400ms var(--ease-out), fill 400ms ease; transition-delay: 0ms; }
+.tr-switch { transition: fill 400ms ease; }
+.tr-layer.is-on .tr-knob { transform: translateX(6px); fill: #fafafa; transition-delay: 900ms; }
+.tr-layer.is-on .tr-switch { fill: #3d3d3d; transition-delay: 900ms; }
+
+/* the record: the log lines come in one by one while it is lit, the cursor blinks */
+.tr-layer.is-on .tr-log { animation: tr-log 600ms ease both; animation-delay: calc(var(--k) * 700ms + 400ms); }
+@keyframes tr-log { from { opacity: 0; } to { opacity: 1; } }
+.tr-layer.is-on .tr-cursor { animation: tr-log 600ms ease both, tr-blink 1s steps(1) infinite; animation-delay: calc(var(--k) * 700ms + 400ms), 0s; }
+@keyframes tr-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.tr-layer.is-on .tr-led { animation: tr-blink 1.6s steps(1) infinite; }
+
+/* loops rest when the picture is off screen */
+.tr-svg:not(.is-run) * { animation-play-state: paused !important; }
+.tr-svg.is-still * { animation: none !important; }
+
+/* ---------------------------------------------------------------- tablet */
+@media (max-width: 1199px) {
+  .tr-head { padding: 40px 0 40px 40px; }
+  .air .tr-row { min-height: 144px; padding: 35px 40px; }
+  .tr-visual { padding: 40px; }
+  .tr-pic { width: 100%; }
+}
+
+/* ---------------------------------------------------------------- phone: the picture under the rows */
+@media (max-width: 809px) {
+  .tr-stage { flex-direction: column; }
+  .tr-text, .tr-visual { flex: none; width: 100%; }
+  .tr-head { padding: 50px 24px; min-height: 0; }
+  .tr-h2 { font-size: 48px; line-height: 60px; letter-spacing: -2.4px; }
+  .air .tr-row { min-height: 134px; padding: 30px 24px; }
+  .tr-copy { max-width: 230px; }
+  .tr-visual { border-left: 0; border-top: 0.5px solid var(--line); padding: 40px; min-height: 430px; }
+  .tr-hline { display: block; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+  .tr-pic { width: 278px; }
+}

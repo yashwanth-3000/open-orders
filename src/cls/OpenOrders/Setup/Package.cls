@@ -77,7 +77,7 @@ ClassMethod Setup(root As %String, loadData As %Boolean, parent As %Integer)
         $$$ThrowOnError(..FetchDataset(root_"docker/dataset.sha256", root_"dataset/"))
         $$$ThrowOnError(..EnableAnalytics())
         $$$ThrowOnError(##class(OpenOrders.Setup.Installer).Run(root, loadData, "file://"_root_"weather-replay/"))
-        write !, "Open Orders: ready at /openorders/index.html", !
+        write !, "Open Orders: ready at /openorders/", !
     } catch ex {
         set sc = ex.AsStatus()
         write !, "Open Orders setup failed: ", $system.Status.GetErrorText(sc), !

@@ -1,0 +1,97 @@
+/* "How a review runs": three steps after the Air template's 3-step process. Each step is a 355px picture over a
+   short text (16/24.8, a white lead-in, then grey), the steps parted by dashed guides at a third and two thirds. */
+
+.pr-steps { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #000; }
+.pr-card { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.pr-visual { position: relative; height: 355px; overflow: hidden; }
+.pr-desc { padding: 10px 50px 50px; font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink); }
+.pr-desc span { color: var(--ink-2); }
+
+/* ---------------------------------------------------------------- 1. the radar */
+.pr-radar { position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask: radial-gradient(100% 100% at 50% 0, #000 0%, #000 75%, transparent 100%);
+          mask: radial-gradient(100% 100% at 50% 0, #000 0%, #000 75%, transparent 100%); }
+.pr-rings { position: absolute; inset: 0; background: repeating-radial-gradient(circle at 50% 50%, transparent 0 49px, #1f1f1fa6 49px 50px); }
+.pr-spoke { position: absolute; left: 50%; top: 50%; width: 0.5px; height: 200%;
+  background: linear-gradient(to bottom, #1f1f1fa6 50%, transparent 50%) 0 0 / 0.5px 6px; }
+.pr-blip { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; opacity: 0; animation: pr-blip 12s linear infinite paused; }
+.pr-blip i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 10px var(--ink); }
+.pr-blip em { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font: 400 10px/1 var(--font-mono), monospace; font-style: normal;
+  letter-spacing: 0; color: var(--ink-2); white-space: nowrap; }
+.pr-blip.left em { left: auto; right: 14px; }
+.pr-sweep-clip { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1 / 1; transform: translate(-50%, -50%); border-radius: 50%; overflow: hidden; }
+.pr-sweep { position: absolute; inset: 0; animation: pr-spin 12s linear infinite paused; }
+.pr-wedge { position: absolute; inset: 0; background: conic-gradient(from -90deg, transparent 0deg, var(--ink-2) 90deg, transparent 90deg, transparent 360deg); opacity: 0.09; }
+.pr-beam { position: absolute; left: 50%; top: 0; width: 2px; height: 50%; margin-left: -1px; background: var(--ink-2); }
+.pr-radar.on .pr-blip, .pr-radar.on .pr-sweep { animation-play-state: running; }
+@keyframes pr-spin { to { transform: rotate(360deg); } }
+@keyframes pr-blip { 0% { opacity: 1; } 25% { opacity: 0; } 100% { opacity: 0; } }
+
+/* ---------------------------------------------------------------- 2. the code window */
+.pr-code { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 40px 40px 10px; }
+.pr-bar { width: 100%; height: 22px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.pr-wdots { display: flex; gap: 5px; overflow: hidden; }
+.pr-wdots i { flex: none; width: 12px; height: 12px; border-radius: 999px; background: var(--raised); }
+.pr-file { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; color: var(--ink-3);
+  font: 500 14px/21.7px var(--font-mono), monospace; letter-spacing: -0.4px; }
+.pr-file span { color: var(--ink); white-space: nowrap; }
+.pr-copy { display: flex; justify-content: flex-end; color: var(--ink-3); }
+.pr-grid { position: relative; width: 100%; flex: 1 1 0; min-height: 0;
+  -webkit-mask: linear-gradient(#000 0%, #000 50%, rgba(0, 0, 0, 0.65) 74.7%, transparent 100%);
+          mask: linear-gradient(#000 0%, #000 50%, rgba(0, 0, 0, 0.65) 74.7%, transparent 100%); }
+.pr-grid svg { position: absolute; inset: 0; }
+.pr-gridlines path { fill: none; stroke: #1f1f1fa6; stroke-width: 1; }
+.pr-trace path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 40 100; stroke-dashoffset: 40; animation: pr-trace 4s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.pr-trace path.glow { stroke-width: 2.5; filter: blur(1px); }
+@keyframes pr-trace { from { stroke-dashoffset: 40; } to { stroke-dashoffset: -100; } }
+.pr-badge { position: absolute; left: 50%; top: 234px; transform: translateX(-50%); display: flex; align-items: center; gap: 15px; padding: 10px 16px;
+  border-radius: 6px; background: var(--panel); font: 500 14px/21.7px var(--font-mono), monospace; letter-spacing: -0.4px; color: var(--ink); white-space: nowrap; }
+.pr-loader { display: grid; grid-template-columns: repeat(3, 2px); grid-template-rows: repeat(3, 2px); gap: 2px; }
+.pr-loader i { width: 2px; height: 2px; background: var(--ink-2); opacity: 0.1; animation: pr-load 800ms step-end infinite paused; }
+.pr-loader i.mid { animation: none; opacity: 0.3; }
+.pr-code.on .pr-loader i { animation-play-state: running; }
+@keyframes pr-load { 0% { opacity: 1; } 12.5% { opacity: 0.7; } 25% { opacity: 0.4; } 37.5%, 100% { opacity: 0.1; } }
+
+/* ---------------------------------------------------------------- 3. the stepped chart */
+.pr-visual.chart { padding: 80px 40px 10px;
+  -webkit-mask: linear-gradient(#000 0%, #000 80%, transparent 100%);
+          mask: linear-gradient(#000 0%, #000 80%, transparent 100%); }
+.pr-graph { position: relative; width: 100%; height: 265px; touch-action: pan-y; }
+.pr-graph svg { position: absolute; inset: 0; overflow: visible; }
+.pr-mark { stroke: var(--line); stroke-width: 1; stroke-dasharray: 5 5; }
+.pr-line { fill: none; stroke: var(--ink-2); stroke-width: 1.5; }
+.pr-axis { fill: var(--ink-3); font: 500 14px var(--font-mono), monospace; letter-spacing: -0.4px; }
+.pr-reveal { clip-path: inset(-10px 100% -10px 0); transition: clip-path 2.2s var(--ease-out); }
+.pr-reveal.in { clip-path: inset(-10px 0 -10px 0); }
+.pr-dot { fill: var(--ink-2); }
+.pr-tie { stroke: var(--ink-3); stroke-width: 1; }
+.pr-tip { position: absolute; z-index: 2; transform: translateY(-50%); display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px;
+  background: var(--panel); font: 500 14px/20.3px var(--font-sans), sans-serif; letter-spacing: -0.4px; white-space: nowrap; pointer-events: none; }
+.pr-tip.flip { transform: translate(-100%, -50%); }
+.pr-tip span { color: var(--ink-2); }
+.pr-tip b { font-weight: 500; color: var(--ink); }
+.pr-tip em { font: 600 12.6px/20.3px var(--font-sans), sans-serif; font-style: normal; color: var(--ink-2); background: rgba(153, 153, 153, 0.2); border-radius: 6px; padding: 2px 8px; }
+.pr-legend { position: absolute; top: 35px; right: 35px; display: flex; align-items: center; gap: 10px; height: 28px;
+  font: 500 14px/20.3px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink); white-space: nowrap; }
+.pr-chip { padding: 4px 8px; border-radius: 5px; background: var(--raised); color: var(--ink-2); }
+
+/* ---------------------------------------------------------------- tablet and phone */
+@media (max-width: 1199px) {
+  .pr-visual { height: 341px; }
+  .pr-desc { padding: 10px 40px 40px; }
+  .pr-graph { height: 251px; }
+}
+@media (max-width: 809px) {
+  .pr-steps { grid-template-columns: 1fr; }
+  .pr-steps > .a-guide { display: none; }
+  .pr-card + .pr-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; z-index: 1;
+    background: repeating-linear-gradient(to right, var(--line) 0 4px, transparent 4px 8px); }
+  .pr-visual { height: 325px; }
+  .pr-graph { height: 235px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .air .pr-blip { animation: none !important; opacity: 0.8; }
+  .air .pr-sweep { animation: none !important; transform: rotate(40deg); }
+  .air .pr-reveal { clip-path: none; }
+}

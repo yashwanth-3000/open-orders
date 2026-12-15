@@ -1,0 +1,68 @@
+/* "One decision per line", after Air's "Our pricing": a 328px heading with the toggle 50px under the title,
+   three 400px cards (50px padding; the card under the pointer, the first by default, on #050505 with its
+   corner marks showing), five rules with 16px icons, a full-width pill at the foot, then a 102px row. */
+
+.dc-top > .a-head { padding: 100px 0 50px; gap: 50px; min-height: 0; }
+
+.dc-cards { display: flex; border-bottom: 0.5px solid var(--line); }
+.dc-card { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: #000;
+  transition: background-color 250ms var(--ease-out); }
+.dc-card + .dc-card { border-left: 0.5px solid var(--line); }
+.dc-card.is-hot { background: #050505; }
+.dc-card > .a-corner { opacity: 0; transition: opacity 250ms var(--ease-out); }
+.dc-card.is-hot > .a-corner { opacity: 1; }
+
+.dc-head { display: flex; flex-direction: column; gap: 35px; padding: 50px 50px 0; }
+.dc-title { display: flex; align-items: center; justify-content: space-between; height: 35px; }
+.dc-name { font: 500 20px/20px var(--font-sans), sans-serif; letter-spacing: -1px; color: var(--ink); }
+.dc-stage { display: block; flex: none; }
+
+.dc-price { display: flex; align-items: flex-end; gap: 8px; height: 34px; }
+.dc-fig { display: inline-flex; font: 500 34px/34px var(--font-sans), sans-serif; letter-spacing: -1.36px; color: var(--ink);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dc-ch, .dc-slot { display: inline-block; height: 34px; }
+.dc-slot { overflow: hidden; }
+.dc-wheel { display: flex; flex-direction: column; }
+.dc-wheel > span { display: block; height: 34px; text-align: center; }
+.dc-unit { font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink-3); white-space: nowrap; padding-bottom: 1px; }
+
+.dc-rules { list-style: none; margin: 0; padding: 45px 50px; display: flex; flex-direction: column; gap: 10px; }
+.dc-rule { display: flex; align-items: center; gap: 20px; min-height: 21px; font: 400 15px/21px var(--font-sans), sans-serif; letter-spacing: -0.2px; color: #ededed; }
+.dc-ico { flex: none; color: #ededed; }
+
+/* an explained rule: underlined; the explanation floats above it on hover or focus */
+.dc-explained { position: relative; }
+.dc-u { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: rgba(250, 250, 250, 0.55);
+  cursor: help; outline: none; border-radius: 2px; }
+.dc-u:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
+.dc-tip { position: absolute; z-index: 5; left: -14px; bottom: calc(100% + 3px); width: 238px; padding: 10px 14px; border-radius: 10px;
+  background: rgba(10, 10, 10, 0.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 0.5px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font: 500 14px/19.6px var(--font-sans), sans-serif; letter-spacing: -0.4px; color: var(--ink);
+  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 200ms var(--ease-out), transform 300ms var(--ease-out); }
+.dc-explained:hover .dc-tip, .dc-u:focus + .dc-tip { opacity: 1; transform: translateY(4px); }
+
+.dc-btn { margin-top: auto; padding: 0 45px 50px; }
+.dc-btn .a-btn { height: 51px; }
+
+.dc-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 102px; padding: 25px 50px; }
+.dc-foot p { font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink); }
+.dc-foot .a-btn.dark { background: var(--panel); }
+.dc-foot .a-btn.dark:hover { background: var(--raised); }
+
+/* ---------------------------------------------------------------- tablet: one card under another */
+@media (max-width: 1199px) {
+  .dc-top > .a-head { padding: 100px 0 50px; }
+  .dc-cards { flex-direction: column; }
+  .dc-card + .dc-card { border-left: 0; border-top: 0.5px solid var(--line); }
+  .dc-head { gap: 30px; padding: 50px 40px 0; }
+  .dc-rules { padding: 40px; }
+  .dc-btn { padding: 0 40px 50px; }
+  .dc-foot { padding: 25px 40px; }
+}
+
+/* ---------------------------------------------------------------- phone: Air drops the last row */
+@media (max-width: 809px) {
+  .dc-top > .a-head { padding: 75px 24px 50px; }
+  .dc-foot { display: none; }
+  .dc-cards { border-bottom: 0; }
+}

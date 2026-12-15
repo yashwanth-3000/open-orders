@@ -9,3 +9,7 @@ dataset/
 .vscode/
 .idea/
 .DS_Store
+# The site is built on the host and its output committed in web/; its sources and tools stay out.
+site/node_modules/
+site/.next/
+site/out/

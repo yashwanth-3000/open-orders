@@ -19,7 +19,7 @@
       <Invoke Class="OpenOrders.Setup.Package" Method="Install" Phase="Activate" When="After" CheckStatus="1">
         <Arg>${mgrdir}openorders/</Arg>
       </Invoke>
-      <AfterInstallMessage>Open Orders is installed. Its setup (contest dataset, supplier notice, PO review, cubes, dashboard, weather feed) finishes in the background in about 2 minutes: do ##class(OpenOrders.Setup.Package).Wait() shows when. Then open /openorders/index.html and sign in with your SCO login.</AfterInstallMessage>
+      <AfterInstallMessage>Open Orders is installed. Its setup (contest dataset, supplier notice, PO review, cubes, dashboard, weather feed) finishes in the background in about 2 minutes: do ##class(OpenOrders.Setup.Package).Wait() shows when. Then open /openorders/ and sign in with your SCO login.</AfterInstallMessage>
     </Module>
   </Document>
 </Export>

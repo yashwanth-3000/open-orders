@@ -1,0 +1,59 @@
+/* Calls section: Air's "What our clients say". A 417px review area (100px 50px padding, 80px gap, dashed
+   guides at a third and two thirds), the heading on the left, the quote on the right, and under it a 90px row
+   of supplier wordmarks that slides to centre the one being read. */
+
+.cl-review { position: relative; display: grid; grid-template-columns: 340px minmax(0, 680px); gap: 80px; align-items: start;
+  min-height: 417px; padding: 100px 50px; border-bottom: 0.5px solid var(--line); }
+.cl-review > :not(.a-guide) { position: relative; }
+.cl-h2 { font: 400 56px/70px var(--font-sans), sans-serif; letter-spacing: -2.8px; color: var(--ink); text-wrap: balance; }
+
+.cl-stage { display: grid; }
+.cl-quote { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 30px; margin: 0; }
+.cl-quote:not([data-on]) { visibility: hidden; }
+.cl-text { margin: 0; font: 500 30px/48px var(--font-sans), sans-serif; letter-spacing: -1.2px; color: var(--ink); quotes: none; }
+.cl-word { display: inline-block; }
+.cl-mark { display: inline-block; color: var(--ink-3); letter-spacing: -1.5px; }
+.cl-open { margin: 0 13px 0 -26px; }
+
+.cl-author { display: flex; align-items: center; gap: 18px; }
+.cl-avatar { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 999px;
+  background: var(--raised); border: 0.5px solid var(--line-2); }
+.cl-avatar .a-wordmark { gap: 0; }
+.cl-avatar .a-wordmark > span { display: none; }
+.cl-avatar svg { color: var(--ink); }
+.cl-who { display: flex; flex-direction: column; }
+.cl-name, .cl-role { font: 500 16px/21.6px var(--font-sans), sans-serif; letter-spacing: -0.5px; }
+.cl-name { color: var(--ink); }
+.cl-role { color: var(--ink-2); }
+
+/* The wordmark row. */
+.cl-row { --cl-slot: 225px; position: relative; height: 90px; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.cl-row:active { cursor: grabbing; }
+.air .cl-slot { position: absolute; top: 0; left: 50%; width: var(--cl-slot); height: 90px; margin-left: calc(var(--cl-slot) / -2);
+  display: flex; align-items: center; justify-content: center; }
+.air .cl-slot { cursor: inherit; }
+.cl-slot .a-wordmark { pointer-events: none; }
+.cl-slot:focus-visible { outline: none; }
+.cl-slot:focus-visible > span { outline: 1px solid var(--ink-3); outline-offset: 8px; border-radius: 4px; }
+
+/* Tablet: no heading (as on Air), the quote centred in a 680px stage. */
+@media (max-width: 1199px) {
+  .cl-review { display: flex; flex-direction: column; align-items: center; padding: 100px 40px; }
+  .cl-h2 { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cl-stage { width: 100%; max-width: 680px; }
+  .cl-text { text-align: center; }
+  .cl-open { margin: 0 7px 0 0; }
+  .cl-author { justify-content: center; }
+}
+
+/* Phone: heading on top, everything centred, the author's name under the mark. */
+@media (max-width: 809px) {
+  .cl-review { gap: 50px; padding: 75px 24px 50px; }
+  .cl-h2 { position: relative !important; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal;
+    font-size: 48px; line-height: 60px; letter-spacing: -2.4px; text-align: center; }
+  .cl-quote { gap: 35px; }
+  .cl-text { font-size: 26px; line-height: 40.3px; letter-spacing: -1.04px; }
+  .cl-author { flex-direction: column; }
+  .cl-who { align-items: center; text-align: center; }
+  .cl-row { --cl-slot: 155px; }
+}
