@@ -96,6 +96,12 @@ ClassMethod Raise() As %String [ Language = python ]
             "severity": 1, "urgency": urgency(first),
         }
 
+    # What SCO's analysis will price for each one, as a fingerprint: the Issue's own text is cut to 128
+    # characters, so it can stay the same while the figures behind it change.
+    import hashlib
+    for uid, issue in wanted.items():
+        issue["_inputs"] = hashlib.sha1(iris.cls("OpenOrders.Buying.CallOptions").Analyse(uid).encode()).hexdigest()
+
     process = iris.cls("OpenOrders.Buying.Calls")._GetParameter("PROCESS")
     return iris.cls("OpenOrders.Util.Issues").Sync(prefix, json.dumps(wanted), "the latest purchase order review no longer calls for it.",
                                                    "No longer needed:", process)

@@ -76,7 +76,7 @@ ClassMethod Uninstall() As %Status
         set cubes = ##class(OpenOrders.Setup.Analytics).#CUBES
         for i = 1:1:$length(cubes, ",") { do ##class(%DeepSee.Utils).%KillCube($piece(cubes, ",", i)) }
         $$$ThrowOnError(..KillTables("OpenOrders."))
-        kill ^OpenOrders.Setup, ^OpenOrders.Review
+        kill ^OpenOrders.Setup, ^OpenOrders.Review, ^OpenOrders.Issues, ^OpenOrders.Decision
         if ##class(EnsLib.Workflow.RoleDefinition).%ExistsId(##class(OpenOrders.BP.CallAnalysis).#BUYER) {
             do ##class(EnsLib.Workflow.RoleDefinition).%DeleteId(##class(OpenOrders.BP.CallAnalysis).#BUYER)
         }
