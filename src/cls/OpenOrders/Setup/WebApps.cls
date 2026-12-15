@@ -13,15 +13,39 @@ ClassMethod Run(root As %String = "/opt/openorders") As %Status
     // SQL-only roles. So the API gives everyone who signs in to it one role holding exactly these SQL
     // privileges, and what each user may ask for is still decided by the SC_Data_API READ/WRITE checks in
     // OpenOrders.API.REST.
+    // The role also reads SCO's KPIs (SC_BI_API:READ), so the desk can show Open Orders' KPIs to a user
+    // with SCO's read-only role; GET /kpi only serves the KPIs Open Orders defines.
     if '##class(Security.Roles).Exists("OpenOrdersAPI") {
-        $$$ThrowOnError(##class(Security.Roles).Create("OpenOrdersAPI", "SQL privileges the Open Orders API runs with"))
+        $$$ThrowOnError(##class(Security.Roles).Create("OpenOrdersAPI", "SQL privileges the Open Orders API runs with", "SC_BI_API:R"))
+    } else {
+        kill r
+        set r("Resources") = "SC_BI_API:R"
+        $$$ThrowOnError(##class(Security.Roles).Modify("OpenOrdersAPI", .r))
     }
     $$$ThrowOnError(..GrantSQL("OpenOrdersAPI"))
+    // OpenOrdersDesk is for a user who may work the desk (close its calls, review again) but must not change
+    // SCO's data anywhere else, such as the online demo's public login. It holds no rights of its own outside
+    // this API (it only lets the user open IRIS BI dashboards: SCO's /csp/sc application asks for %Ens_Portal,
+    // the dashboard viewer for %DeepSee_Portal); inside it, the application roles below add SCO's write
+    // rights, so its only ways to change anything are this API's own endpoints.
+    kill r
+    set r("Description") = "Works the Open Orders desk without other SCO write rights"
+    set r("Resources") = "%Ens_Portal:U,%DeepSee_Portal:U"
+    if ##class(Security.Roles).Exists("OpenOrdersDesk") {
+        $$$ThrowOnError(##class(Security.Roles).Modify("OpenOrdersDesk", .r))
+    } else {
+        $$$ThrowOnError(##class(Security.Roles).Create("OpenOrdersDesk", r("Description"), r("Resources")))
+    }
     kill p
     set p("DispatchClass") = "OpenOrders.API.REST"
     set p("NameSpace") = "SC"
     set p("AutheEnabled") = 32          // password, same login as SCO's own APIs
-    set p("MatchRoles") = ":%DB_SC:OpenOrdersAPI"
+    // Application roles, each "role a user holds:roles added in this application", as SCO's own APIs do:
+    // everyone gets the API's SQL role and SCO's KPI SQL role; SCO's CRUD role gets its SQL role, as in
+    // SCO's data API, since raising and closing Issues runs SCO's Issue code in this process; OpenOrdersDesk
+    // gets SCO's write roles here, and only here.
+    set p("MatchRoles") = ":%DB_SC:OpenOrdersAPI:SC_SC_KPI_Select,SC_SC_API_CRUD:SC_SC_Dictionary_All,"_
+        "OpenOrdersDesk:SC_SC_API_CRUD:SC_SC_API_Analytics:SC_SC_Dictionary_All"
     set p("Enabled") = 1
     set p("Description") = "Open Orders REST API"
     $$$ThrowOnError(..Save("/api/openorders/v1", .p))

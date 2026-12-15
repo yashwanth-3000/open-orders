@@ -141,7 +141,7 @@ ClassMethod Evaluate(locationId As %String, fromHour As %String) As %String [ La
             continue
         arrive = datetime.fromisoformat(str(eta)[:16])
         when = "receive from " + datetime.fromisoformat(str(safe)[:16]).strftime("%a %H:%M") if safe else "no safe slot in forecast"
-        description = (f"{lookup.SupplierName(supplier)} delivery due {arrive:%a %d %b %H:%M}: dock {peak}%, "
+        description = (f"{lookup.SupplierName(supplier)} delivery due {arrive:%a} {arrive.day} {arrive:%b %H:%M}: dock {peak}%, "
                        f"{n} part{'s' if n > 1 else ''} over limit; {when} or use climate room")
         margin = int(peak) - int(lowest)
         hours_away = (arrive - start).total_seconds() / 3600

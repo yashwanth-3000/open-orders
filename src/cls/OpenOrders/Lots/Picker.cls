@@ -34,6 +34,11 @@ ClassMethod Next(item As %String, shipDate As %String = "2026-12-11", minDays As
     shippable, skipped = [], []
     for uid, lot, loc, qty, expires in iris.sql.exec(sql, *args):
         qty = int(float(qty or 0))
+        if not expires:
+            # SCO allows a lot without an expiry date; FEFO cannot place it, so it is listed, not picked.
+            skipped.append({"lotNumber": lot, "uid": uid, "location": loc, "quantity": qty,
+                            "expires": "", "daysLeft": None, "reason": "no expiry date"})
+            continue
         exp_day = date.fromisoformat(str(expires)[:10])
         entry = {"lotNumber": lot, "uid": uid, "location": loc, "quantity": qty,
                  "expires": str(expires)[:16], "daysLeft": (exp_day - ship).days}

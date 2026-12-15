@@ -18,7 +18,8 @@ services:
       weather:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null -u SuperUser:SYS http://localhost:52773/api/SC/scdata/v1/backend-version || exit 1"]
+      # The public page: it answers once IRIS and its web server are up, whatever SuperUser's password is.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:52773/openorders/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 30

@@ -40,6 +40,8 @@ ClassMethod Measure() As %String [ Language = python ]
             "JOIN (SELECT DISTINCT supplyShipmentId, purchaseOrderId FROM SC_Data.SupplyShipmentLine) l "
             "ON l.supplyShipmentId = s.uid JOIN SC_Data.PurchaseOrder o ON o.uid = l.purchaseOrderId "
             "WHERE s.actualTimeOfArrival IS NOT NULL"):
+        if not (arrived and requested and placed and wanted):
+            continue                                     # a shipment without its dates says nothing about notice
         notice = min(cap, max(0, (day(wanted) - day(placed)).days))
         late = max(0, (day(arrived) - day(requested)).days)
         g = groups[(supplier, notice)]
@@ -124,9 +126,10 @@ ClassMethod OrderBy(tranches As %String) As %String [ Language = python ]
                           "TO_DATE(?, 'YYYY-MM-DD'), ?, ?, ?)", t["part"], t["neededBy"], t["units"], supplier,
                           s["needs"], order_by.isoformat(), g["onTimeRate"], g["worstDaysLate"],
                           1 if order_by < today else 0)
-        best = max(options, key=lambda o: (o["orderBy"], o["onTimeRate"], -int(o["supplierId"][-4:])))
+        # The latest order-by date, then the better on-time rate; on a tie, the first supplier by id.
+        best = max(sorted(options, key=lambda o: o["supplierId"]), key=lambda o: (o["orderBy"], o["onTimeRate"]), default=None)
         out.append({"part": t["part"], "neededBy": t["neededBy"], "units": t["units"],
-                    "latest": {"supplierId": best["supplierId"], "orderBy": best["orderBy"]}})
+                    "latest": best and {"supplierId": best["supplierId"], "orderBy": best["orderBy"]}})
     return json.dumps(out)
 }
 

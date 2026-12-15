@@ -67,19 +67,23 @@ ClassMethod Run() As %String [ Language = python ]
     for uid, l in lines.items():
         name = lookup.ProductName(l["part"])
         unused = l["open"] - l["used"]
-        if unused < 0.5:
+        keep = math.ceil(l["used"] - 1e-9)
+        if unused < 0.5 or keep >= l["open"]:
+            # Fewer than one whole unit spare: cutting the line would leave it short.
             l["decision"] = "Keep"
-            l["reason"] = f"All {units(l['open'])} {name} are used, the first on {l['firstUsed']:%a %d %b}."
+            first = f", the first on {l['firstUsed']:%a} {l['firstUsed'].day} {l['firstUsed']:%b}" if l["firstUsed"] else ""
+            l["reason"] = f"All {units(l['open'])} {name} are used{first}."
         elif not l["changeable"]:
             l["decision"] = "Ask"
             why = ("the order is already partly shipped" if l["status"] == "PARTIALSHIP"
-                   else f"the supplier was due to ship it on {l['shipBy']:%d %b}")
+                   else f"the supplier was due to ship it on {l['shipBy'].day} {l['shipBy']:%b}" if l["shipBy"]
+                   else "the order is no longer open to change")
             hold = "them" if l["used"] < 0.5 else f"the {units(unused)} not needed"
             l["reason"] = (f"{units(unused)} of {units(l['open'])} {name} are not used by 31 Jan, but {why}: "
                            f"ask the supplier whether they can still hold {hold}.")
         elif l["used"] >= 0.5:
             l["decision"] = "Reduce"
-            l["keepQty"] = math.ceil(l["used"] - 1e-9)
+            l["keepQty"] = keep
             l["reason"] = (f"Only {units(l['keepQty'])} of {units(l['open'])} {name} are used by 31 Jan; "
                            f"the stock and earlier deliveries cover the rest.")
         else:
@@ -113,7 +117,9 @@ ClassMethod Run() As %String [ Language = python ]
             l = lines[uid]
             if l["decision"] != "Stop" or l["wanted"] > t["neededBy"]:
                 continue
-            budget = l["open"] * cost[l["part"]]
+            if cost.get(target, 0) <= 0:
+                break                                    # no unit cost: nothing to swap value against
+            budget = l["open"] * cost.get(l["part"], 0)
             take = min(left, math.floor(budget / cost[target] + 1e-9))
             if take <= 0:
                 continue
@@ -121,7 +127,7 @@ ClassMethod Run() As %String [ Language = python ]
             who, days, late = lookup.SupplierName(l["supplier"]), l["notice"], l["worstLate"]
             l["reason"] = (f"Order {units(take)} {lookup.ProductName(target)} on this line instead of "
                            f"{units(l['open'])} {lookup.ProductName(l['part'])}, which are not used by 31 Jan. "
-                           f"Due {l['wanted']:%d %b}, for the shortage from {t['neededBy']:%d %b}. ")
+                           f"Due {l['wanted'].day} {l['wanted']:%b}, for the shortage from {t['neededBy'].day} {t['neededBy']:%b}. ")
             if l["worstArrival"] > t["neededBy"]:
                 t["atRisk"] += take
                 l["reason"] += (f"With {days} days' notice {who} has been up to {late} day{'s' if late != 1 else ''} late, which would miss it: "
@@ -157,7 +163,7 @@ ClassMethod Run() As %String [ Language = python ]
     value = defaultdict(float)
     for l in lines.values():
         counts[l["decision"]] += 1
-        value[l["decision"]] += l["open"] * cost[l["part"]]
+        value[l["decision"]] += l["open"] * cost.get(l["part"], 0)
     shortages = [{**t, "neededBy": t["neededBy"].isoformat()} for t in tranches]
     order_by = json.loads(notice.OrderBy(json.dumps([{k: t[k] for k in ("part", "neededBy", "units")}
                                                       for t in shortages])))
