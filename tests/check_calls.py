@@ -107,6 +107,15 @@ for uid, i in issues.items():
     changing = [date.fromisoformat(l["requestShipDate"][:10]) for l in mine
                 if l["decision"] in ("Switch", "Stop", "Reduce") and l.get("requestShipDate")]
     days = (max(TODAY, min(changing)) - TODAY).days if changing else 0
+
+    def current(uid=uid, want=stop + cut):
+        # A review that changed the figures queues a new analysis, and SCO starts it once the one
+        # running has finished (Util.Issues retries until then): wait for the analysis of this review.
+        got = priced(uid)
+        scen = {s["optionNumber"]: float(s["costImpact"]) for s in (got or {}).get("latestAnalysis", {}).get("scenarios", [])}
+        return got if abs(scen.get("B", -1) - want) < 0.01 else None
+
+    i = wait_for(f"{uid} priced from the latest review", current) or i
     cost = {s["optionNumber"]: float(s["costImpact"]) for s in i["latestAnalysis"]["scenarios"]}
     time_ = {s["optionNumber"]: float(s["timeImpact"]) for s in i["latestAnalysis"]["scenarios"]}
     check(abs(cost["A"]) < 0.01, f"{uid} A leaves $0 unused")
