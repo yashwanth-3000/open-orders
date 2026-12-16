@@ -21,6 +21,17 @@ The substitutes, and why they are approved:
 
 Gingerbread is the point of the Gingerbread House Kit Basket, so it has no substitute.
 
+## Supplier documents (OASIS UBL 2.1)
+
+`ubl/` holds two documents a supplier could send the desk, made up for this project on real open
+orders of the contest dataset. They are valid UBL 2.1 (checked against the OASIS schemas by
+`tests/check_ubl.py`), and the Supplier messages page sends them through SCO's production.
+
+| File | What it is |
+|---|---|
+| `ubl/despatch-advice.xml` | Harvest Hollow Nut Co.'s shipping notice for its order `b8e9f3fb…`: 490 Dark Chocolate Santas and 300 of 410 Candy Canes, by FedEx, arriving Wed 16 Dec. |
+| `ubl/order-response.xml` | Cocoa Ridge Chocolatiers' answer to its order `260397fe…`: accepted with changes, 120 Dark Chocolate Santas instead of 160, delivered 17 Dec instead of 15 Dec. |
+
 ## Weather
 
 `../weather-replay/harrisburg-2025-12-16.json` is hourly weather for Harrisburg, PA, 16-22 Dec 2025,

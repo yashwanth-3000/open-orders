@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample UBL 2.1 shipping notice from Harvest Hollow Nut Co. (SUP-0004) for purchase order b8e9f3fb. Made up for the Open Orders project, like the rest of data/: not CrunchCo's or the supplier's own data. -->
+<DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:ID>HH-ASN-26-1211</cbc:ID>
+  <cbc:IssueDate>2026-12-11</cbc:IssueDate>
+  <cbc:IssueTime>15:40:00</cbc:IssueTime>
+  <cbc:DespatchAdviceTypeCode>delivery</cbc:DespatchAdviceTypeCode>
+  <cbc:Note>Two pallets, FedEx ground. Candy Canes: 300 of 410 now, the other 110 next week.</cbc:Note>
+  <cac:OrderReference>
+    <cbc:ID>b8e9f3fb-dfb4-47e6-99a3-3b6a4b099022</cbc:ID>
+  </cac:OrderReference>
+  <cac:DespatchSupplierParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID>SUP-0004</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>Harvest Hollow Nut Co.</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:DespatchSupplierParty>
+  <cac:DeliveryCustomerParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID>CRUNCHCO</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>CrunchCo</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:DeliveryCustomerParty>
+  <cac:Shipment>
+    <cbc:ID>HH-SHP-88412</cbc:ID>
+    <cac:Delivery>
+      <cac:EstimatedDeliveryPeriod>
+        <cbc:StartDate>2026-12-16</cbc:StartDate>
+        <cbc:EndDate>2026-12-16</cbc:EndDate>
+      </cac:EstimatedDeliveryPeriod>
+      <cac:CarrierParty>
+        <cac:PartyIdentification>
+          <cbc:ID>CAR002</cbc:ID>
+        </cac:PartyIdentification>
+      </cac:CarrierParty>
+      <cac:Despatch>
+        <cbc:ActualDespatchDate>2026-12-11</cbc:ActualDespatchDate>
+      </cac:Despatch>
+    </cac:Delivery>
+  </cac:Shipment>
+  <cac:DespatchLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="EA">490</cbc:DeliveredQuantity>
+    <cac:OrderLineReference>
+      <cbc:LineID>10</cbc:LineID>
+      <cac:OrderReference>
+        <cbc:ID>b8e9f3fb-dfb4-47e6-99a3-3b6a4b099022</cbc:ID>
+      </cac:OrderReference>
+    </cac:OrderLineReference>
+    <cac:Item>
+      <cbc:Name>Dark Chocolate Santas</cbc:Name>
+      <cac:BuyersItemIdentification>
+        <cbc:ID>PART008</cbc:ID>
+      </cac:BuyersItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+  <cac:DespatchLine>
+    <cbc:ID>2</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="EA">300</cbc:DeliveredQuantity>
+    <cac:OrderLineReference>
+      <cbc:LineID>20</cbc:LineID>
+      <cac:OrderReference>
+        <cbc:ID>b8e9f3fb-dfb4-47e6-99a3-3b6a4b099022</cbc:ID>
+      </cac:OrderReference>
+    </cac:OrderLineReference>
+    <cac:Item>
+      <cbc:Name>Candy Canes (12 ct)</cbc:Name>
+      <cac:BuyersItemIdentification>
+        <cbc:ID>PART001</cbc:ID>
+      </cac:BuyersItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+</DespatchAdvice>

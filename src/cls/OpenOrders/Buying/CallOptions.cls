@@ -320,8 +320,9 @@ ClassMethod Apply(issueUid As %String, option As %String, decidedBy As %String, 
         call("PUT", f"/purchaseorderlines/{uid}", line)
         for k, v in changes.items():
             record("PurchaseOrderLine", uid, k, before.get(k), v, reason)
+        lines_changed[uid] = reason
 
-    action, done = chosen.get("action"), []
+    action, done, lines_changed = chosen.get("action"), [], {}
     if case.get("kind") == "supplier" and action in ("all", "switches"):
         for l in json.loads(me.SupplierLines(case["supplier"])):
             if l["decision"] == "Switch":
@@ -349,9 +350,21 @@ ClassMethod Apply(issueUid As %String, option As %String, decidedBy As %String, 
             done.append("bom")
     if not done:
         record(reason="Decision recorded; nothing in SCO to change.")
+    # The supplier is told in UBL: one OrderChange or OrderCancellation per purchase order, sent by the
+    # process once SCO has closed the call. A document that cannot be written leaves the decision standing.
+    sent = ""
+    if lines_changed:
+        try:
+            sent = iris.cls("OpenOrders.UBL.Outbound").Prepare(json.dumps({
+                "issueUid": issueUid, "lines": lines_changed,
+                "note": f"{chosen['optionName']}: {base['comment']}" if base["comment"] else chosen["optionName"]}))
+        except Exception as e:
+            iris.cls("%SYS.System").WriteToConsoleLog(f"Open Orders: UBL documents for {issueUid} not prepared: {e}", 0, 1)
     counts = {k: done.count(k) for k in dict.fromkeys(done)}
     summary = ", ".join(f"{n} {k}{'es' if k == 'switch' and n != 1 else 's' if n != 1 else ''}" for k, n in counts.items())
-    return f"{option}. {chosen['optionName']}" + (f": {summary} written to SCO." if summary else ": nothing in SCO to change.")
+    docs = len([x for x in sent.split(",") if x])
+    return (f"{option}. {chosen['optionName']}" + (f": {summary} written to SCO." if summary else ": nothing in SCO to change.")
+            + (f" {docs} UBL document{'s' if docs != 1 else ''} for the supplier." if docs else ""))
 }
 
 /// Every call (BUY- Issue) with SCO's latest analysis of it (root cause, impact, recommendation and the
@@ -415,9 +428,18 @@ ClassMethod Revert(minutes As %Integer = 0, issueUid As %String = "") As %Intege
                               "WHERE revertedAt IS NULL AND objectType IS NOT NULL AND objectType <> '' "
                               "AND decidedAt <= DATEADD('mi', ?, GETUTCDATE()) AND (? = '' OR issueUid = ?) ORDER BY ID DESC",
                               -int(minutes), issueUid, issueUid))
-    path = {"PurchaseOrderLine": "/purchaseorderlines/", "BOM": "/boms/"}
+    path = {"PurchaseOrderLine": "/purchaseorderlines/", "BOM": "/boms/", "PurchaseOrder": "/purchaseorders/",
+            "SupplyShipment": "/supplyshipments/", "SupplyShipmentLine": "/supplyshipmentlines/"}
     restored = 0
     for rid, obj_type, obj_id, field, before in rows:
+        if field == "(created)":
+            # An object a supplier's document created (a shipment, a shipment line) is deleted again.
+            gone = json.loads(sco.CallJSON("DELETE", "scdata", path[obj_type] + obj_id, ""))
+            if int(gone["status"]) not in (200, 204, 404):
+                raise RuntimeError(f"SCO refused DELETE {obj_type} {obj_id}: {gone}")
+            iris.sql.exec("UPDATE OpenOrders_Data.CallChange SET revertedAt = ? WHERE ID = ?", now, rid)
+            restored += 1
+            continue
         got = json.loads(sco.CallJSON("GET", "scdata", path[obj_type] + obj_id, ""))
         if int(got["status"]) != 200:
             raise RuntimeError(f"SCO refused GET {obj_type} {obj_id}: {got}")
@@ -425,7 +447,7 @@ ClassMethod Revert(minutes As %Integer = 0, issueUid As %String = "") As %Intege
         for k in ("ID", "lastUpdatedTime", "recordCreatedTime"):
             obj.pop(k, None)
         value = before if before not in (None, "", "None") else None
-        if field in ("quantity", "value") and value is not None:
+        if field in ("quantity", "value", "quantityShipped") and value is not None:
             value = float(value)
         obj[field] = value
         put = json.loads(sco.CallJSON("PUT", "scdata", path[obj_type] + obj_id, json.dumps(obj)))
@@ -433,6 +455,16 @@ ClassMethod Revert(minutes As %Integer = 0, issueUid As %String = "") As %Intege
             raise RuntimeError(f"SCO refused PUT {obj_type} {obj_id}: {put}")
         iris.sql.exec("UPDATE OpenOrders_Data.CallChange SET revertedAt = ? WHERE ID = ?", now, rid)
         restored += 1
+    # Suppliers' documents whose changes are all put back are marked so.
+    if restored:
+        for (key,) in list(iris.sql.exec("SELECT DISTINCT %EXACT(issueUid) FROM OpenOrders_Data.CallChange "
+                                         "WHERE issueUid %STARTSWITH 'UBL-IN-' AND revertedAt = ?", now)):
+            open_rows = list(iris.sql.exec("SELECT COUNT(*) FROM OpenOrders_Data.CallChange WHERE issueUid = ? "
+                                           "AND revertedAt IS NULL", key))[0][0]
+            mid = int(key[len("UBL-IN-"):])
+            state = list(iris.sql.exec("SELECT status FROM OpenOrders_Data.UBLMessage WHERE ID = ?", mid))
+            if not open_rows and state and state[0][0] == "applied":
+                iris.sql.exec("UPDATE OpenOrders_Data.UBLMessage SET status = 'reverted' WHERE ID = ?", mid)
     return restored
 }
 
@@ -448,7 +480,19 @@ ClassMethod Undo(issueUid As %String) As %Integer [ Language = python ]
     decided = list(iris.sql.exec("SELECT COUNT(*) FROM OpenOrders_Data.CallChange WHERE issueUid = ? AND revertedAt IS NULL", issueUid))
     if not decided[0][0]:
         raise ValueError(f"{issueUid}: no decision to undo")
+    lines = {uid: reason for uid, reason in iris.sql.exec(
+        "SELECT %EXACT(objectId), reason FROM OpenOrders_Data.CallChange WHERE issueUid = ? AND revertedAt IS NULL "
+        "AND objectType = 'PurchaseOrderLine'", issueUid)}
     restored = me.Revert(0, issueUid)
+    # The supplier gets the lines back as they were, as a UBL OrderChange per purchase order.
+    if lines:
+        try:
+            outbound = iris.cls("OpenOrders.UBL.Outbound")
+            outbound.Prepare(json.dumps({"issueUid": issueUid, "note": "Undo: the order lines as they were before the call.",
+                                         "lines": {uid: "Back as before the call." for uid in lines}}))
+            outbound.SendQueued(issueUid)
+        except Exception as e:
+            iris.cls("%SYS.System").WriteToConsoleLog(f"Open Orders: UBL documents for the undo of {issueUid} not sent: {e}", 0, 1)
     from datetime import datetime, timezone
     # The decision's rows that changed nothing in SCO are marked undone too.
     for (rid,) in list(iris.sql.exec("SELECT ID FROM OpenOrders_Data.CallChange WHERE issueUid = ? AND revertedAt IS NULL", issueUid)):

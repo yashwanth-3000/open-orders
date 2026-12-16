@@ -120,7 +120,8 @@ ClassMethod Schedule() As %Status
     return task.%Save()
 }
 
-/// Puts back what visitors' decisions on calls changed in SCO (OpenOrders.Buying.CallOptions.Revert), then
+/// Puts back what visitors' decisions on calls and their supplier documents changed in SCO
+/// (OpenOrders.Buying.CallOptions.Revert, which also deletes the shipments a document created), then
 /// opens again, through SCO's own Issue API, every Open Orders call (BUY-) and dock alert (DAMPDOCK-) closed
 /// by hand (on the demo, by a visitor) that has not changed for KEEPMINUTES. Issues the review or the dock
 /// check closed itself, whose note starts "No longer needed:" or "No longer at risk:", are left alone: the

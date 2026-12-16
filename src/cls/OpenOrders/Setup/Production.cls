@@ -22,6 +22,24 @@ ClassMethod Run(weatherURL As %String = "") As %Status
         do ..AddItem(prod, "OpenOrders.BP.CallAnalysis", "OpenOrders.BP.CallAnalysis")
         do ..AddItem(prod, ##class(OpenOrders.BP.CallAnalysis).#BUYER, "EnsLib.Workflow.Operation")
         $$$ThrowOnError(..BuyerRole())
+        // OASIS UBL 2.1 with the suppliers: documents in through a folder (and the REST API), carried out
+        // in SCO by an operation; the desk's own documents out through another folder.
+        set ubl = ..UBLFolder()
+        do ..AddItem(prod, "Open Orders UBL In", "OpenOrders.UBL.FileService", "FilePath", ##class(%File).NormalizeDirectory(ubl_"in"), "Adapter")
+        do ..SetHostSetting(prod, "Open Orders UBL In", "FilePath", ##class(%File).NormalizeDirectory(ubl_"in"), "Adapter")
+        do ..SetHostSetting(prod, "Open Orders UBL In", "FileSpec", "*.xml", "Adapter")
+        do ..SetHostSetting(prod, "Open Orders UBL In", "ArchivePath", ##class(%File).NormalizeDirectory(ubl_"done"), "Adapter")
+        do ..SetHostSetting(prod, "Open Orders UBL In", "Charset", "UTF-8", "Adapter")
+        do ..SetHostSetting(prod, "Open Orders UBL In", "CallInterval", 5, "Adapter")
+        do ..AddItem(prod, "Open Orders UBL to SCO", "OpenOrders.UBL.SCOOperation")
+        do ..AddItem(prod, ##class(OpenOrders.UBL.Outbound).#OPERATION, "OpenOrders.UBL.FileOperation", "FilePath", ##class(%File).NormalizeDirectory(ubl_"out"), "Adapter")
+        do ..SetHostSetting(prod, ##class(OpenOrders.UBL.Outbound).#OPERATION, "FilePath", ##class(%File).NormalizeDirectory(ubl_"out"), "Adapter")
+        do ..SetHostSetting(prod, ##class(OpenOrders.UBL.Outbound).#OPERATION, "Charset", "UTF-8", "Adapter")
+        // Called in process by Undo (Ens.Director.CreateBusinessService), so it runs no job of its own.
+        do ..AddItem(prod, ##class(OpenOrders.UBL.Outbound).#SENDER, "OpenOrders.UBL.SendService")
+        for i = 1:1:prod.Items.Count() {
+            set:prod.Items.GetAt(i).Name=##class(OpenOrders.UBL.Outbound).#SENDER prod.Items.GetAt(i).PoolSize = 0
+        }
         // SCO's queue starts one issue analysis at a time; it looks every 30 seconds by default, so the
         // seven calls of a review would take over three minutes to be priced. Every 5 seconds is enough.
         do ..SetHostSetting(prod, "Queue Issue Analysis", "CallInterval", 5, "Adapter")
@@ -34,6 +52,25 @@ ClassMethod Run(weatherURL As %String = "") As %Status
         set sc = ex.AsStatus()
     }
     return sc
+}
+
+/// The folder the UBL documents go through, with in, out and done under it: under /data when the
+/// container has one, else under the instance's own mgr directory. Made here when missing.
+ClassMethod UBLFolder() As %String
+{
+    set base = ""
+    if ##class(%File).DirectoryExists("/data") {
+        set base = ##class(%File).NormalizeDirectory("/data/openorders/ubl")
+        if '##class(%File).CreateDirectoryChain(base) set base = ""
+    }
+    if base = "" set base = ##class(%File).NormalizeDirectory(##class(%File).ManagerDirectory()_"openorders/ubl")
+    for sub = "in", "out", "done" {
+        set dir = ##class(%File).NormalizeDirectory(base_sub)
+        if '##class(%File).DirectoryExists(dir) && '##class(%File).CreateDirectoryChain(dir) {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "cannot make the UBL folder "_dir))
+        }
+    }
+    return base
 }
 
 /// The workflow role the buyer's tasks go to, with SuperUser and the demo login as members, so the

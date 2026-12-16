@@ -34,6 +34,12 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/calls/:uid/decide" Method="POST" Call="DecideCall"/>
   <Route Url="/calls/:uid/undo" Method="POST" Call="UndoCall"/>
   <Route Url="/calls/:uid/close" Method="POST" Call="CloseCall"/>
+  <Route Url="/ubl" Method="GET" Call="UBLList"/>
+  <Route Url="/ubl" Method="POST" Call="UBLReceive"/>
+  <Route Url="/ubl/samples/:name" Method="GET" Call="UBLSample"/>
+  <Route Url="/ubl/samples/:name" Method="POST" Call="UBLSendSample"/>
+  <Route Url="/ubl/:id" Method="GET" Call="UBLDocument"/>
+  <Route Url="/ubl/:id/undo" Method="POST" Call="UBLUndo"/>
 </Routes>
 }
 
@@ -267,6 +273,137 @@ ClassMethod UndoCall(uid As %String) As %Status
         throw ex
     }
     return ..Reply(200, {"uid": (uid), "restored": (restored), "message": "Put back as it was; SCO is pricing the call's options again."})
+}
+
+/// The sample documents a supplier could send, in data/ubl of the install.
+Parameter UBLSAMPLES = "despatch-advice,order-response";
+
+/// Longest UBL document taken, in characters.
+Parameter UBLMAX = 1000000;
+
+/// GET /ubl?issue=BUY-SUPPLIER-SUP-0001
+/// The OASIS UBL documents exchanged with suppliers, newest first: sent (OrderChange, OrderCancellation)
+/// and received (OrderResponse, DespatchAdvice), each with its status and what it did. <var>issue</var>
+/// keeps the ones a call's decision sent.
+ClassMethod UBLList() As %Status
+{
+    set issue = $get(%request.Data("issue", 1)), out = []
+    set sql = "SELECT TOP 500 ID, direction, docType, docId, supplierId, purchaseOrderId, issueUid, "_
+        "status, note, channel, createdAt, (SELECT COUNT(*) FROM OpenOrders_Data.CallChange c WHERE c.issueUid = 'UBL-IN-' || m.ID "_
+        "AND c.revertedAt IS NULL AND c.objectType IS NOT NULL) AS changes FROM OpenOrders_Data.UBLMessage m"
+    set rs = $select(issue = "": ##class(%SQL.Statement).%ExecDirect(, sql_" ORDER BY ID DESC"),
+                     1: ##class(%SQL.Statement).%ExecDirect(, sql_" WHERE issueUid = ? ORDER BY ID DESC", issue))
+    if rs.%SQLCODE < 0 return ..Reply(500, {"error": (rs.%Message)})
+    while rs.%Next() {
+        do out.%Push({"id": (+rs.ID), "direction": (rs.direction), "docType": (rs.docType), "docId": (rs.docId),
+            "supplierId": (rs.supplierId), "supplier": (##class(OpenOrders.Util.Lookup).SupplierName(rs.supplierId)),
+            "purchaseOrderId": (rs.purchaseOrderId), "issueUid": (rs.issueUid), "status": (rs.status), "note": (rs.note),
+            "channel": (rs.channel), "createdAt": (rs.createdAt), "changes": (+rs.changes)})
+    }
+    return ..Reply(200, out)
+}
+
+/// GET /ubl/{id}
+/// One document's XML, as sent or received.
+ClassMethod UBLDocument(id As %String) As %Status
+{
+    set row = $select(id ? 1.9N: ##class(OpenOrders.Data.UBLMessage).%OpenId(id, 0), 1: "")
+    if '$isobject(row) return ..Reply(404, {"error": ("no UBL document "_id)})
+    return ..XML(row.xml)
+}
+
+/// POST /ubl  (body: one UBL 2.1 OrderResponse or DespatchAdvice, as XML)
+/// Hands a supplier's document to the production, the same way as a file put in the UBL in-folder. 200 with
+/// what it did (applied or accepted), or 400 with the reason when it is refused; either way it is kept.
+ClassMethod UBLReceive() As %Status
+{
+    if '$system.Security.Check("SC_Data_API", "WRITE") return ..Reply(403, {"error": "taking in a supplier's document needs SC_Data_API:WRITE, the right to change SCO data"})
+    if '$isobject(%request.Content) || (%request.Content.Size = 0) return ..Reply(400, {"error": "send the UBL document as the request body (Content-Type: application/xml)"})
+    if %request.Content.Size > ..#UBLMAX return ..Reply(400, {"error": ("the document is larger than "_..#UBLMAX_" bytes")})
+    if ..TooSoon("ubl", .wait) return ..Wait("a document was sent moments ago; try again in "_wait_" seconds", wait)
+    do %request.Content.Rewind()
+    set xml = %request.Content.Read(..#UBLMAX + 1)
+    // The body arrives as bytes; a character stream has already been decoded by the web gateway.
+    if '%request.Content.%IsA("%Stream.GlobalCharacter") && '%request.Content.%IsA("%CSP.CharacterStream") {
+        try { set xml = $zconvert(xml, "I", "UTF8") } catch { }
+    }
+    return ..Deliver(xml, "REST")
+}
+
+/// GET /ubl/samples/{name}
+/// A sample document a supplier could send (despatch-advice or order-response), from data/ubl.
+ClassMethod UBLSample(name As %String) As %Status
+{
+    set file = ..SampleFile(name)
+    if file = "" return ..Reply(404, {"error": ("no sample "_name_"; one of "_..#UBLSAMPLES)})
+    return ..XML(file)
+}
+
+/// POST /ubl/samples/{name}
+/// Sends a sample document through the production as if the supplier had sent it: the button on the
+/// Supplier messages page.
+ClassMethod UBLSendSample(name As %String) As %Status
+{
+    if '$system.Security.Check("SC_Data_API", "WRITE") return ..Reply(403, {"error": "taking in a supplier's document needs SC_Data_API:WRITE, the right to change SCO data"})
+    set file = ..SampleFile(name)
+    if file = "" return ..Reply(404, {"error": ("no sample "_name_"; one of "_..#UBLSAMPLES)})
+    if ..TooSoon("ubl", .wait) return ..Wait("a document was sent moments ago; try again in "_wait_" seconds", wait)
+    return ..Deliver(file.Read(..#UBLMAX), "sample "_name_".xml")
+}
+
+/// POST /ubl/{id}/undo
+/// Puts back what a supplier's document changed in SCO (and deletes the shipment it created), then
+/// reviews again.
+ClassMethod UBLUndo(id As %String) As %Status
+{
+    if '$system.Security.Check("SC_Data_API", "WRITE") return ..Reply(403, {"error": "undoing a document needs SC_Data_API:WRITE"})
+    set row = $select(id ? 1.9N: ##class(OpenOrders.Data.UBLMessage).%OpenId(id, 0), 1: "")
+    if '$isobject(row) || (row.direction '= "in") return ..Reply(404, {"error": ("no received UBL document "_id)})
+    if row.status '= "applied" return ..Reply(409, {"error": ("this document is "_row.status_"; only an applied one can be undone")})
+    set restored = ##class(OpenOrders.Buying.CallOptions).Revert(0, ##class(OpenOrders.Data.UBLMessage).ChangeKey(id))
+    try {
+        do ##class(OpenOrders.Buying.Desk).Refresh(120)
+    } catch ex {
+        if ex.Name '= "Busy" throw ex
+    }
+    return ..Reply(200, {"id": (+id), "restored": (restored), "message": "Put back as it was before the document; the review ran again."})
+}
+
+/// Hands a document to the production's UBL service and answers with what became of it.
+ClassMethod Deliver(xml As %String, channel As %String) As %Status
+{
+    if '##class(Ens.Director).IsProductionRunning() return ..Reply(503, {"error": "SCO's production is not running, so no document can be taken in"})
+    set msg = ##class(OpenOrders.UBL.Message).%New()
+    set msg.channel = channel
+    do msg.xml.Write(xml)
+    $$$ThrowOnError(##class(Ens.Director).CreateBusinessService("Open Orders UBL In", .service))
+    $$$ThrowOnError(service.ProcessInput(msg, .result))
+    if '$isobject($get(result)) return ..Reply(502, {"error": "the production did not answer"})
+    set body = {"id": (result.messageId), "docType": (result.docType), "docId": (result.docId), "status": (result.status), "note": (result.note)}
+    return ..Reply($select(result.status = "rejected": 400, 1: 200), body)
+}
+
+/// The sample file called <var>name</var>, opened, or "" when there is none.
+ClassMethod SampleFile(name As %String) As %Stream.FileCharacter
+{
+    if '$listfind($listfromstring(..#UBLSAMPLES), name) return ""
+    set web = ##class(OpenOrders.API.Site).Root()
+    return:web="" ""
+    set file = ##class(%Stream.FileCharacter).%New()
+    set file.TranslateTable = "UTF8"
+    if 'file.LinkToFile(##class(%File).NormalizeDirectory(web_"../data/ubl")_name_".xml") return ""
+    return:'##class(%File).Exists(file.Filename) ""
+    return file
+}
+
+/// Answers with a UBL document as XML.
+ClassMethod XML(stream As %Stream.Object) As %Status
+{
+    set %response.ContentType = "application/xml"
+    do %response.SetHeader("X-Content-Type-Options", "nosniff")
+    do stream.Rewind()
+    while 'stream.AtEnd { write stream.Read(16000) }
+    return $$$OK
 }
 
 /// 429 Too Many Requests, with the seconds to wait in the body and in the Retry-After header.

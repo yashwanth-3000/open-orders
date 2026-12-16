@@ -36,8 +36,8 @@ ClassMethod Install(root As %String, loadData As %Boolean = 1) As %Status
 }
 
 /// Called by IPM before it removes the package (zpm "uninstall open-orders"); can also be run by hand.
-/// Takes out everything the setup added to SCO outside the package's own classes: the weather items
-/// in SCO's production, the web applications and roles, the demo login and its reset task, the KPI
+/// Takes out everything the setup added to SCO outside the package's own classes: the weather, review,
+/// call and UBL items in SCO's production (the UBL folder under mgr/openorders/ubl keeps its files), the web applications and roles, the demo login and its reset task, the KPI
 /// definitions, the dashboard and pivots, the colour lists, the cube data and the review's own tables.
 /// Kept: the SCO Issues the review raised (people may have left notes on them) and SCO's own tables,
 /// which hold the contest dataset.
@@ -100,6 +100,12 @@ ClassMethod KillTables(package As %String) As %Status
         continue:'##class(%Dictionary.CompiledMethod).%ExistsId(rs.Name_"||%KillExtent")
         set sc = $classmethod(rs.Name, "%KillExtent")
         return:$$$ISERR(sc) sc
+        // %KillExtent leaves a class's stream properties (a UBL document's XML) in their own global.
+        set st = ##class(%SQL.Statement).%ExecDirect(, "SELECT StreamLocation FROM %Dictionary.CompiledStorage WHERE parent = ?", rs.Name)
+        while st.%Next() {
+            set loc = st.StreamLocation
+            if (loc ? 1"^"1.E) && (loc '[ "(") kill @loc
+        }
     }
     return $$$OK
 }

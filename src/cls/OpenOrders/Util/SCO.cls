@@ -21,7 +21,7 @@ ClassMethod Call(method As %String, api As %String, path As %String, body As %Dy
         return ..Answer(403, "User "_$username_" lacks "_resource_":"_$select(method = "GET": "READ", 1: "WRITE"), .result)
     }
     // Path segments: /issues/{id}, /closeissue/{id}, /runissueanalysis/{id}, /purchaseorderlines/{id},
-    // /kpi/definitions/{name}
+    // /purchaseorders/{id}, /supplyshipments/{id}, /supplyshipmentlines/{id}, /kpi/definitions/{name}
     set seg1 = $piece(path, "/", 2), seg2 = $piece(path, "/", 3), seg3 = $piece(path, "/", 4)
     set route = method_" "_api_" "_seg1_$select(seg1 = "kpi": "/"_seg2, 1: "")_$select((seg1 = "kpi" && (seg3 '= "")) || ((seg1 '= "kpi") && (seg2 '= "")): "/{id}", 1: "")
     set id = $select(seg1 = "kpi": seg3, 1: seg2)
@@ -46,6 +46,16 @@ ClassMethod Call(method As %String, api As %String, path As %String, body As %Dy
         elseif route = "POST scbi completeissueworkflow/{id}" { set out = ##class(scbiAPI.impl).CompleteWorkflow(id, body) }
         elseif route = "GET scdata purchaseorderlines/{id}" { set out = ##class(datamodelAPI.impl).GetPurchaseOrderLineById(id) }
         elseif route = "PUT scdata purchaseorderlines/{id}" { set out = ##class(datamodelAPI.impl).SyncPurchaseOrderLine(id, body) }
+        elseif route = "GET scdata purchaseorders/{id}" { set out = ##class(datamodelAPI.impl).GetPurchaseOrderById(id) }
+        elseif route = "PUT scdata purchaseorders/{id}" { set out = ##class(datamodelAPI.impl).SyncPurchaseOrder(id, body) }
+        elseif route = "POST scdata supplyshipments" { set out = ##class(datamodelAPI.impl).CreateSupplyShipment(body) }
+        elseif route = "POST scdata supplyshipmentlines" { set out = ##class(datamodelAPI.impl).CreateSupplyShipmentLine(body) }
+        elseif route = "GET scdata supplyshipments/{id}" { set out = ##class(datamodelAPI.impl).GetSupplyShipmentById(id) }
+        elseif route = "PUT scdata supplyshipments/{id}" { set out = ##class(datamodelAPI.impl).SyncSupplyShipment(id, body) }
+        elseif route = "DELETE scdata supplyshipments/{id}" { set out = ##class(datamodelAPI.impl).DeleteSupplyShipment(id) }
+        elseif route = "GET scdata supplyshipmentlines/{id}" { set out = ##class(datamodelAPI.impl).GetSupplyShipmentLineById(id) }
+        elseif route = "PUT scdata supplyshipmentlines/{id}" { set out = ##class(datamodelAPI.impl).SyncSupplyShipmentLine(id, body) }
+        elseif route = "DELETE scdata supplyshipmentlines/{id}" { set out = ##class(datamodelAPI.impl).DeleteSupplyShipmentLine(id) }
         elseif route = "GET scdata boms/{id}" { set out = ##class(datamodelAPI.impl).GetBOMById(id) }
         elseif route = "PUT scdata boms/{id}" { set out = ##class(datamodelAPI.impl).SyncBOM(id, body) }
         elseif route = "GET scbi kpi/definitions/{id}" { set out = ##class(scbiAPI.impl).GetKpiDefinition(id) }

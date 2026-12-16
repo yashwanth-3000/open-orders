@@ -9,12 +9,13 @@
 /// through the Interoperability Workflow operation "Open Orders Buyer". The answer comes from the
 /// Calls page, which calls SCO's completeissueworkflow API, or from the Workflow inbox.</li>
 /// <li>Carries out the option picked (purchase order lines or bill of materials changed through SCO's
-/// Data API, each change recorded) and reports the result to SCO, which closes the Issue. Then runs
-/// the review again, in the background, so every page shows the orders as they now stand.</li>
+/// Data API, each change recorded) and reports the result to SCO, which closes the Issue. Sends each
+/// supplier the change as an OASIS UBL OrderChange or OrderCancellation through the operation "Open Orders
+/// UBL Out". Then runs the review again, in the background, so every page shows the orders as they now stand.</li>
 /// <li>A task that ends with "Cancelled" was replaced by a newer analysis of the Issue (SCO cancels
 /// the old task when the analysis is run again): that run ends without touching the Issue.</li>
 /// </ol>
-Class OpenOrders.BP.CallAnalysis Extends Ens.BusinessProcessBPL [ DependsOn = OpenOrders.Buying.CallOptions ]
+Class OpenOrders.BP.CallAnalysis Extends Ens.BusinessProcessBPL [ DependsOn = (OpenOrders.Buying.CallOptions, OpenOrders.UBL.Outbound, OpenOrders.UBL.Message) ]
 {
 
 /// The Workflow operation (and role) that stands for the buyer.
@@ -117,6 +118,13 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
  do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(request.issueId, ok)
  if ok {
    do ##class(OpenOrders.Buying.CallOptions).KeepNote(request.issueId)
+   // The suppliers hear of the change as UBL documents (OrderChange, OrderCancellation), one per purchase order.
+   set ids = ##class(OpenOrders.UBL.Outbound).Queued($select($isobject(issue): issue.uid, 1: request.issueId))
+   for i = 1:1:$length(ids, ",") {
+     continue:$piece(ids, ",", i)=""
+     set sc = process.SendRequestAsync(##class(OpenOrders.UBL.Outbound).#OPERATION, ##class(OpenOrders.UBL.Message).For($piece(ids, ",", i)), 0)
+     if $$$ISERR(sc) $$$LOGWARNING("UBL document "_$piece(ids, ",", i)_" not sent: "_$system.Status.GetErrorText(sc))
+   }
    // In its own process, so the next call's analysis does not wait for the review.
    job ##class(OpenOrders.Buying.Desk).RefreshAfterDecision()
  }

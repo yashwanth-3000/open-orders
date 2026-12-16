@@ -29,7 +29,9 @@
 /// this substitute" is recorded in SCO (OpenOrders.Buying.CallOptions).
 ///
 /// <h3>Cancelled lines</h3>
-/// A purchase order line whose status is CANCELLED (a stop the supplier agreed to) is not on order.
+/// A purchase order line whose status is CANCELLED (a stop the supplier agreed to) or REJECTED (the
+/// supplier turned it down in its UBL OrderResponse) is not on order. A delivery date on the line itself
+/// (one the supplier moved in its OrderResponse) comes before the order's.
 Class OpenOrders.Buying.Projection
 {
 
@@ -129,9 +131,9 @@ ClassMethod Run() As %String [ Language = python ]
     po_lines = {}
     for line, po, supplier, part, qty, status, ship_by, wanted in q(
             "SELECT %EXACT(l.uid), %EXACT(o.uid), %EXACT(o.supplierId), %EXACT(l.productId), l.quantity, o.orderStatus, "
-            "o.requestedShipDate, o.requestedDeliveryDate FROM SC_Data.PurchaseOrderLine l "
+            "o.requestedShipDate, COALESCE(l.requestedDeliveryDate, o.requestedDeliveryDate) FROM SC_Data.PurchaseOrderLine l "
             "JOIN SC_Data.PurchaseOrder o ON o.uid = l.purchaseOrderId WHERE o.orderStatus IN ('OPEN', 'PARTIALSHIP') "
-            "AND (l.status IS NULL OR UPPER(l.status) <> 'CANCELLED')"):
+            "AND (l.status IS NULL OR UPPER(l.status) NOT IN ('CANCELLED', 'REJECTED'))"):
         left = float(qty or 0) - shipped_po[line]
         if left <= 0 or part not in projected:
             continue                                     # only the parts the baskets are made of are projected

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample UBL 2.1 answer from Cocoa Ridge Chocolatiers (SUP-0003) to purchase order 260397fe. Made up for the Open Orders project, like the rest of data/: not CrunchCo's or the supplier's own data. -->
+<OrderResponse xmlns="urn:oasis:names:specification:ubl:schema:xsd:OrderResponse-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:ID>CR-ORSP-50117</cbc:ID>
+  <cbc:IssueDate>2026-12-11</cbc:IssueDate>
+  <cbc:IssueTime>10:05:00</cbc:IssueTime>
+  <cbc:OrderResponseCode>CA</cbc:OrderResponseCode>
+  <cbc:Note>We can make 120 Dark Chocolate Santas by 17 Dec; the other 40 cannot be made before January.</cbc:Note>
+  <cac:OrderReference>
+    <cbc:ID>260397fe-a378-4f96-93e7-6ab9fb962bad</cbc:ID>
+    <cbc:IssueDate>2026-12-07</cbc:IssueDate>
+  </cac:OrderReference>
+  <cac:SellerSupplierParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID>SUP-0003</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>Cocoa Ridge Chocolatiers</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:SellerSupplierParty>
+  <cac:BuyerCustomerParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID>CRUNCHCO</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>CrunchCo</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:BuyerCustomerParty>
+  <cac:OrderLine>
+    <cac:LineItem>
+      <cbc:ID>1</cbc:ID>
+      <cbc:Note>120 of 160, two days later</cbc:Note>
+      <cbc:LineStatusCode>Revised</cbc:LineStatusCode>
+      <cbc:Quantity unitCode="EA">120</cbc:Quantity>
+      <cac:Delivery>
+        <cac:PromisedDeliveryPeriod>
+          <cbc:EndDate>2026-12-17</cbc:EndDate>
+        </cac:PromisedDeliveryPeriod>
+      </cac:Delivery>
+      <cac:Item>
+        <cbc:Name>Dark Chocolate Santas</cbc:Name>
+        <cac:BuyersItemIdentification>
+          <cbc:ID>PART008</cbc:ID>
+        </cac:BuyersItemIdentification>
+      </cac:Item>
+    </cac:LineItem>
+    <cac:OrderLineReference>
+      <cbc:LineID>10</cbc:LineID>
+    </cac:OrderLineReference>
+  </cac:OrderLine>
+</OrderResponse>
