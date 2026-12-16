@@ -334,7 +334,9 @@ for s2, a in acts.items():
             wrong.append((s2, decision))
 check("supplier calls whose counts differ from the review", wrong, [])
 status, again = call("POST", "/api/openorders/v1/po-review/refresh")
-check("reviewing again changes no Issue", {k: v for k, v in again["issues"].items() if v}, {})
+# Nothing raised, changed, reopened or closed. A review may still ask SCO again for an analysis it
+# refused while the last one was finishing ("analysed", "analysis busy"): that pricing is still due.
+check("reviewing again changes no Issue", {k: v for k, v in again["issues"].items() if v and k not in ("analysed", "analysis busy")}, {})
 first = sorted(u for u in buy if u.startswith("BUY-SUPPLIER-"))[0]
 # A call waits for the buyer's answer (SCO issue analysis + workflow, see check_calls.py): it is closed by
 # picking how the call ended. "No change" changes nothing in SCO, so the review's figures stay as they are.

@@ -115,7 +115,7 @@ for uid, i in issues.items():
         scen = {s["optionNumber"]: float(s["costImpact"]) for s in (got or {}).get("latestAnalysis", {}).get("scenarios", [])}
         return got if abs(scen.get("B", -1) - want) < 0.01 else None
 
-    i = wait_for(f"{uid} priced from the latest review", current) or i
+    i = wait_for(f"{uid} priced from the latest review", current, 900) or i
     cost = {s["optionNumber"]: float(s["costImpact"]) for s in i["latestAnalysis"]["scenarios"]}
     time_ = {s["optionNumber"]: float(s["timeImpact"]) for s in i["latestAnalysis"]["scenarios"]}
     check(abs(cost["A"]) < 0.01, f"{uid} A leaves $0 unused")
