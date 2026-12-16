@@ -250,7 +250,19 @@ ClassMethod Fill(context As SC.Core.BP.IssueContext, Output case As %DynamicObje
         set a.recommendation = "Nothing to decide."
         return 0
     }
-    set case = {}.%FromJSON(..Analyse($select($isobject(issue): issue.uid, 1: context.issueId)))
+    // A review rewrites its tables line by line: wait for one running now to finish, as the pages do, so
+    // the options are never priced from a half-written review. A run that times out fails, and the next
+    // review asks SCO for a new one.
+    if '##class(OpenOrders.Buying.Desk).BeginRead(120) {
+        throw ##class(%Exception.General).%New("Busy", , , "the purchase order review did not finish within two minutes")
+    }
+    try {
+        set case = {}.%FromJSON(..Analyse($select($isobject(issue): issue.uid, 1: context.issueId)))
+    } catch ex {
+        do ##class(OpenOrders.Buying.Desk).EndRead()
+        throw ex
+    }
+    do ##class(OpenOrders.Buying.Desk).EndRead()
     if case.nothing {
         set a.rootCauseAnalysis = "The latest purchase order review no longer calls for this."
         set a.recommendation = "Nothing to decide."
