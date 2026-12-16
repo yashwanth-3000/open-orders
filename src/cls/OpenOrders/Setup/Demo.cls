@@ -92,7 +92,7 @@ ClassMethod Announce(root As %String) As %Status
     set file = ##class(%Stream.FileCharacter).%New()
     $$$QuitOnError(file.LinkToFile(##class(%File).NormalizeDirectory(root_"/web")_"demo.json"))
     set file.TranslateTable = "UTF8"
-    do file.Write({"user": (..DemoName()), "password": (password)}.%ToJSON())
+    do file.Write({"user": (..DemoName()), "password": (password), "online": true}.%ToJSON())
     return file.%Save()
 }
 

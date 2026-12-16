@@ -13,7 +13,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   images: { unoptimized: true },
   poweredByHeader: false,
-  // No generated notes files in the source folder.
+  // Keep Next.js from adding its own instruction files to the source folder.
   agentRules: false,
   experimental: { agentUpgrade: false },
   // During `next dev` only, the API calls go through to the IRIS container, as they do in the built pages.

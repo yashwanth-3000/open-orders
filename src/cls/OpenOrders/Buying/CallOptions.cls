@@ -4,7 +4,7 @@
 /// raised by <class>OpenOrders.Buying.Calls</class>). That process asks <method>Analyse</method> for
 /// the root cause, the impact and the options, saves them as SCO's IssueAnalysis and ActionScenarios,
 /// and waits for the buyer's answer through Interoperability Workflow. The answer comes from the Calls
-/// page (SCO's completeissueworkflow API) or from the Workflow inbox of the Management Portal. Then
+/// page (SCO's completeissueworkflow API) or from IRIS's Workflow inbox (User Portal). Then
 /// <method>Apply</method> carries it out.</p>
 ///
 /// <h3>A supplier call (BUY-SUPPLIER-{supplier})</h3>

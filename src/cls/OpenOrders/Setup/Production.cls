@@ -37,7 +37,7 @@ ClassMethod Run(weatherURL As %String = "") As %Status
 }
 
 /// The workflow role the buyer's tasks go to, with SuperUser and the demo login as members, so the
-/// tasks also show in the Workflow inbox of the Management Portal. Safe to run again.
+/// tasks also show in IRIS's Workflow inbox (User Portal). Safe to run again.
 ClassMethod BuyerRole() As %Status
 {
     set role = ##class(OpenOrders.BP.CallAnalysis).#BUYER

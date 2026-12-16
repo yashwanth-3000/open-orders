@@ -224,8 +224,8 @@ export default function CallsView() {
   return (
     <section id="view-calls" className="view">
       <PageHead title="The buyer’s calls"
-        lead={<>Each call is an Issue in SCO. SCO’s issue analysis prices how it can end and waits for your answer, as a workflow task (also in the Management Portal’s Workflow inbox). Record what happened: SCO writes the agreed changes to the purchase orders, closes the call with your note, and the review runs again. Undo puts the orders back.
-          {demo && <> On this online demo, decisions taken by visitors are undone after 30 minutes, so the next visitor finds the calls open.</>}</>} />
+        lead={<>Each call is an Issue in SCO. SCO’s issue analysis prices how it can end and waits for your answer, as a workflow task (also in IRIS’s Workflow inbox). Record what happened: SCO writes the agreed changes to the purchase orders, closes the call with your note, and the review runs again. Undo puts the orders back.
+          {demo?.online && <> On this online demo, decisions taken by visitors are undone after 30 minutes, so the next visitor finds the calls open.</>}</>} />
       <LoadError what="the calls" error={error} onRetry={reload} />
       <div id="calls">
         {!data && !error && <Loading />}

@@ -8,7 +8,7 @@
 
 **TL;DR** Open Orders reviews every open purchase order line against what the stores will actually
 use by 31 January. Of $537,557 still on order, $444,091 is not needed in time. It says which of the
-343 lines to keep, cut, stop or switch to a part that runs short, and puts the buyer's calls into
+343 lines to keep, cut, stop, switch to a part that runs short, or ask the supplier about, and puts the buyer's calls into
 SCO as Issues. SCO's own issue analysis prices how each call can end, and the buyer's answer is
 written back to SCO's purchase orders. It also measures how much notice each supplier really needs
 to deliver on time.
@@ -27,8 +27,8 @@ What the review finds in the contest data (snapshot day Fri 11 Dec 2026, horizon
 | **to stop: 184 lines** | **$319,250** |
 | to switch to a part that runs short: 28 lines | $55,925 |
 | to ask the supplier about (partly shipped or already due): 38 lines | $67,692 |
-| to cut back: 4 lines | $4,548 |
-| to keep: 89 lines | $90,143 |
+| to cut back: 4 lines | $4,547.50 |
+| to keep: 89 lines | $90,142.50 |
 
 - **Most of it is not needed yet.** Stock on hand and orders that arrive earlier cover the demand
   through January, so most of what is still on order would sit unused until February or later.
@@ -92,7 +92,8 @@ does the rest in this order:
 2. Loads the dataset into SCO, with our own data (see [data/README.md](data/README.md)).
 3. Compiles the code, measures each supplier's notice, and runs the projection and the review.
 4. Builds the cubes, the Business KPIs and the dashboard.
-5. Adds the weather feed and the hourly review to SCO's production.
+5. Adds the weather feed, the hourly review and the call analysis process with its Workflow operation
+   *Open Orders Buyer* to SCO's production, and has SCO's *Queue Issue Analysis* look for work every 5 seconds.
 
 When `docker compose ps` shows `open-orders-sco` as healthy, open:
 
@@ -164,7 +165,8 @@ does:
 - fetches and checks the contest dataset;
 - loads it into SC, **replacing the SC data that is there**;
 - runs the review and builds the cubes, KPIs and dashboard;
-- adds the weather feed and the hourly review to SCO's production.
+- adds the weather feed, the hourly review and the call analysis process (with its Workflow operation
+  and role) to SCO's production.
 
 The setup runs in its own process because IPM keeps the locks of an install until the whole
 install ends. `Wait()` prints its log and ends with `Open Orders: ready`. There is no replay
@@ -172,13 +174,16 @@ container next to an IPM install, so the storm week is replayed from the package
 `weather-replay` folder.
 
 To verify: `zpm "list"` shows `open-orders 1.0.0`, the web page opens at `/openorders/`,
-and the checks above pass when given the instance's address as a second argument, for example
+and the checks above pass when given the instance's address (after the dataset, or first for
+`check_web.py` and `check_calls.py`), for example
 `python3 tests/check_po_review.py dataset http://localhost:52773`.
 
 To remove it: `zpm "uninstall open-orders"`. It takes out what the setup added to SCO (the weather
-and review items in the production, the web applications, roles, demo login and reset task, the KPI
-definitions, the dashboard and pivots, the cube data, the review's own tables) and keeps the SCO
-Issues the review raised and SCO's tables.
+and review items in the production, the call analysis process and the *Open Orders Buyer* Workflow
+operation and role, the web applications, roles, demo login and reset task, the KPI definitions, the
+dashboard, pivots and colour lists, the cube data, the review's own tables) and puts SCO's *Queue Issue
+Analysis* interval back. It keeps the SCO Issues the review raised and SCO's tables, including any
+purchase order changes from answered calls: undo those first if you want them back.
 
 ### Or host it on Developer Cloud
 
@@ -232,7 +237,7 @@ The init method makes the container safe to put online:
 
 | Task | Where it lives in SCO | How to try it |
 |---|---|---|
-| **1. Supplier on-time KPI** | Cube `OpenOrdersSupplierDelivery` on `SC.Data.SupplyShipment`; Business KPI `SupplierOnTimeDelivery`, by supplier and by days of notice | `GET /api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier`, or through Open Orders (the online demo login): `GET /api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=supplier`; Suppliers view; dashboard |
+| **1. Supplier on-time KPI** | Cube `OpenOrdersSupplierDelivery` on `SC.Data.SupplyShipment`; Business KPI `SupplierOnTimeDelivery`, by supplier and by days of notice | `GET /api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier`, or through Open Orders (any login with the desk role `OpenOrdersDesk`, such as `demo`): `GET /api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=supplier`; Suppliers view; dashboard |
 | **2. Next-expiring lot API** | `GET /api/openorders/v1/lots/next/{item}` reads `SC_Data.ProductInventory` | Lots view, or `curl -u SuperUser:SYS "http://localhost:52773/api/openorders/v1/lots/next/PART008?shipDate=2026-12-11"` |
 | **3. Humidity alerts** | Weather service, process and operation added to `SC.Core.BP.SCDefaultProduction`; cube `OpenOrdersInboundHumidity`; KPIs `DeliveriesArrivingDamp`, `DockHumidityAtArrival`; one `SC.Data.Issue` per delivery at risk | Dock humidity view, or `GET /api/openorders/v1/humidity`; `POST /api/openorders/v1/humidity/refresh` |
 | **4. Warehouse dashboard** | IRIS BI dashboard `Open Orders/Inbound Desk` (9 widgets) plus the web page; KPIs for inbound not needed, expiring stock, late and past-due orders, revenue by basket | Links above |
@@ -302,11 +307,13 @@ day by day from the snapshot day to 31 Jan 2027.
   (`scbi` `runissueanalysis`). The process does three things:
   1. It fills SCO's analysis: root cause, impact, recommendation, severity and urgency.
   2. It adds one SCO action scenario per way the call can end. For a supplier call these are
-     A *agreed in full*, B *switches only* and C *no change*. For a substitute they are A *use it*
+     A *agreed in full*, B *switches only* (offered when the call has both switches and stops or cuts)
+     and *no change* as the last option. For a substitute they are A *use it*
      and B *do not use it*. Cost is the dollars still on order and unused by 31 Jan. Time is the days
      left before the first line to change ships. A is recommended.
   3. It waits for the buyer as an Interoperability Workflow task. The task goes to the role
-     *Open Orders Buyer*, so it also shows in the Management Portal's Workflow inbox.
+     *Open Orders Buyer*, so it also shows in IRIS's Workflow inbox (User Portal,
+     `/csp/sc/_DeepSee.UserPortal.Workflow.zen`), where a buyer can answer it with the A, B or C button.
 
   Answering the task (`POST /calls/{uid}/decide`, which completes it through SCO's
   `completeissueworkflow`) runs the rest of the process. For a supplier call it writes the agreed
@@ -335,7 +342,7 @@ day by day from the snapshot day to 31 Jan 2027.
 | `POST /api/openorders/v1/calls/{uid}/undo` | puts back every field the decision changed in SCO and opens the call again |
 | `POST /api/openorders/v1/calls/{uid}/close` | closes a `DAMPDOCK-*` Issue with a note of up to 500 characters, then reads it back to confirm SCO closed it. A `BUY-*` call answers `409`: it is closed by deciding it |
 
-The `POST` calls take `Content-Type: application/json`. For the online demo login a second review
+The `POST` calls take `Content-Type: application/json`. For a desk-only login (role `OpenOrdersDesk`, such as `demo`) a second review
 or forecast fetch within 20 seconds answers `429` with `Retry-After`.
 
 ## Bonus points
@@ -362,7 +369,9 @@ or forecast fetch within 20 seconds answers `429` with `Retry-After`.
 src/cls/OpenOrders/   ObjectScript and Embedded Python classes
   Buying/             projection, review, supplier notice, buyer calls and their options, hourly review service
   BP/                 the business process SCO's issue analysis runs on every buyer's call
-  Data/               the record of every field a decision changed in SCO
+  API/                REST API (/api/openorders/v1) and the web page server
+  Data/               the review's own tables, our own data, weather and dock hours, and every field a decision changed in SCO
+  Util/  Orders/      SCO API calls, Issue sync, dates and lookups; sales order status
   Lots/  Humidity/    next-lot picker; dock humidity and Issues
   Weather/            production hosts: poll service, forecast operation, process
   Cube/               IRIS BI cubes behind the Business KPIs

@@ -17,7 +17,8 @@ export const TIMEOUT = 20000;
 
 interface CallOpts { method?: string; body?: unknown; blob?: boolean; allowError?: boolean; timeout?: number }
 export interface Tip { content: ReactNode; x: number; y: number }
-export interface DemoLogin { user: string; password: string }
+// online: written by the hosted demo's setup (Setup.Demo), whose reset task undoes visitors' answers.
+export interface DemoLogin { user: string; password: string; online?: boolean }
 type Toast = { text: string; bad: boolean; id: number };
 
 /** An answer that was not a success: the status, the message to show, and for 429 how long to wait. */
@@ -129,7 +130,7 @@ export function DeskProvider({ children }: { children: ReactNode }) {
     let live = true;
     fetch("/openorders/demo.json", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (live && j && typeof j.user === "string" && typeof j.password === "string") setDemo({ user: j.user, password: j.password }); })
+      .then((j) => { if (live && j && typeof j.user === "string" && typeof j.password === "string") setDemo({ user: j.user, password: j.password, online: j.online === true }); })
       .catch(() => {})
       .finally(() => { if (live) setDemoChecked(true); });
     return () => { live = false; };

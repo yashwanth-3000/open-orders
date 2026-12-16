@@ -15,8 +15,8 @@ services:
       - WEATHER_MODE=${WEATHER_MODE:-replay}
       - WEATHER_URL=${WEATHER_URL:-}
     volumes:
-      # The desk's sign-in form starts filled in with this local install's login (the image's default
-      # SuperUser / SYS). Only this compose file adds it: the image alone, as hosted online, does not.
+      # The desk's sign-in card shows this local install's login (the image's default SuperUser / SYS)
+      # with a Fill in button. Only this compose file adds it: the image alone, as hosted online, does not.
       - ./docker/demo-login.json:/opt/openorders/web/demo.json:ro
     depends_on:
       weather:
