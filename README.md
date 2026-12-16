@@ -32,10 +32,11 @@ What the review finds in the contest data (snapshot day Fri 11 Dec 2026, horizon
 
 - **Most of it is not needed yet.** Stock on hand and orders that arrive earlier cover the demand
   through January, so most of what is still on order would sit unused until February or later.
-- **Two parts run short in January.**
+- **Two parts run short.**
   - Gingerbread Cookies: 4,660 short from 4 Jan.
-  - Dark Chocolate Santas: 10,570 short from 6 Jan. An approved substitute covers 3,028 of
-    them with Milk Chocolate Truffles that would otherwise expire unused.
+  - Dark Chocolate Santas: 10,570 short from 22 Dec. An approved substitute covers 3,028 of
+    them, 22 Dec to 5 Jan, with Milk Chocolate Truffles that would otherwise expire unused; the
+    other 7,542 are short from 6 Jan.
 - **Switching covers both shortages.** Each of the 28 switches keeps the supplier, the delivery date
   and the spend, and orders a short part in place of one nobody needs. Every switch arrives in time
   even if its supplier is as late as it has ever been with that much notice. Nothing is left
@@ -61,6 +62,9 @@ What it does that SCO alone does not:
   call ended. The process then writes the agreed switches, stops and cuts to SCO's purchase order
   lines, keeps a record of every field it changed, and SCO closes the Issue with the buyer's note.
   Undo puts every field back.
+- **Suppliers told in UBL.** Each decision reaches the supplier as an OASIS UBL 2.1 OrderChange or
+  OrderCancellation, through SCO's production. The supplier's OrderResponse and DespatchAdvice
+  (shipping notice) come back the same way and change SCO's purchase orders and shipments.
 - **A call sheet to print.** The week's calls as a PDF with a box to tick on every line.
 
 ![Review page: $444,091 of open purchase orders is not needed by 31 Jan, one square per open line coloured by its decision, and the review's totals](docs/images/review.png)
@@ -72,6 +76,27 @@ What it does that SCO alone does not:
 | ![Shortages page: Gingerbread Cookies and Dark Chocolate Santas, needed, arriving and short by week, and what substitutes cover](docs/images/shortages.png) | ![Suppliers page: on-time rate by days of notice for each of the six suppliers, with the notice each one needs](docs/images/suppliers.png) |
 | **Receiving dock humidity** | **IRIS BI dashboard** |
 | ![Dock humidity page: forecast dock and outdoor humidity, and the deliveries due, safe or at risk](docs/images/dock.png) | ![IRIS BI dashboard Inbound Desk: supplier on-time, on-time by notice, damp dock, PO decisions, expiry, revenue](docs/images/dashboard.png) |
+
+## Architecture
+
+<p align="center"><img src="docs/images/architecture.svg" alt="Open Orders architecture: the buying desk website calls the REST API; the purchase order review reads SCO's purchase orders, stock and forecast; Issue sync raises SCO Issues from the buyer calls and the deliveries at risk; SCO's issue analysis prices the call options and asks the buyer through a Workflow task; the chosen option changes the purchase order lines in SCO" width="820"></p>
+
+Open Orders runs inside SCO's own IRIS instance, in its SC namespace. It reads SCO's data with SQL,
+writes through SCO's own API, and adds its hosts to SCO's production. Blue arrows are calls into
+SCO, red is SCO's analysis and Workflow round trip, dashed green is the buyer's answer, grey is a read.
+
+| Part | What happens | SCO and IRIS features used |
+|---|---|---|
+| Buying desk website | The review, calls, shortages, suppliers, dock, lots and print pages | IRIS web application |
+| REST API | `/api/openorders/v1`: reads the review, reviews again, answers a call, takes a supplier's UBL document | `%CSP.REST` |
+| Purchase order review | Measures each supplier's notice, projects every part day by day to 31 January, gives every open line a decision and groups them into buyer calls; runs again every hour | Embedded Python, SQL on `SC_Data`, business service in SCO's production |
+| Dock humidity check | Every hour, checks each delivery on its way against the humidity on the receiving dock when it arrives | Business service, process and operation in SCO's production |
+| Issue sync | Raises, updates and closes SCO Issues so they match the latest review, and asks SCO to analyse them | SCO Data API and issue actions, called in process |
+| Call options | Prices how each call can end, then carries out the one the buyer chose | BPL run by SCO's issue analysis, action scenarios |
+| Workflow task | Waits for the buyer's answer, from the Calls page or the Workflow inbox | Interoperability Workflow, `completeissueworkflow` |
+| Supplier messages | Sends each supplier an OASIS UBL 2.1 OrderChange or OrderCancellation per changed order; takes in its OrderResponse and DespatchAdvice and changes SCO's order lines and shipments | File service and operations in SCO's production, SCO Data API, Embedded Python |
+| KPIs and BI cubes | Eight Business KPIs and six cubes behind the dashboard *Inbound Desk* | SCO KPI API, IRIS BI |
+| Forecast | A recorded storm week by default, or live from Open-Meteo | HTTP operation |
 
 ## Quick start
 
@@ -122,23 +147,30 @@ python3 tests/check_po_review.py dataset
 python3 tests/check_web.py
 python3 tests/check_bi_views.py dataset
 python3 tests/check_calls.py
+python3 -m pip install xmlschema
+python3 tests/check_ubl.py
 ```
 
-`check_web.py` and `check_calls.py` take the web address first if it is not
+`check_web.py`, `check_calls.py` and `check_ubl.py` take the web address first if it is not
 http://localhost:52773, for example `python3 tests/check_web.py http://localhost:52774`; the other
 scripts take it after the dataset. `check_calls.py` reads each call's priced options from SCO's own
 Issue API and works them out again from the review's lines. It then answers one call, reads the
 changed purchase order lines back from SCO, undoes the answer and checks that every line is back.
+`check_ubl.py` validates every UBL document against the official OASIS UBL 2.1 schemas. It downloads
+them once from docs.oasis-open.org, checks the zip's SHA-256 and keeps it in `~/.cache/open-orders`,
+outside the repository. It answers a call and checks the documents sent, sends the sample
+OrderResponse and DespatchAdvice and reads the changes back from SCO, sends documents that must be
+refused, and undoes everything.
 
-The checks write to SCO, as a user would: they review again, refresh the forecast, answer two calls
-and undo both answers. Run them on a test instance, not on data you care about.
+The checks write to SCO, as a user would: they review again, refresh the forecast, answer three calls,
+send supplier documents, and undo all of it. Run them on a test instance, not on data you care about.
 
 Every push runs the same steps on GitHub Actions (`.github/workflows/checks.yml`). It builds the web
 pages, installs the app with `docker compose up` on SCO's community image, and runs every check above.
 
 Each script prints one `PASS`/`FAIL` line per check and ends with `All checks passed`. The
-checks cover: lots 30, dock humidity 39, KPIs 84, PO review 79, web page and call sheet 35, BI views 30,
-calls 59.
+checks cover: lots 30, dock humidity 39, KPIs 84, PO review 79, web page and call sheet 37, BI views 30,
+calls 59, UBL 245.
 
 ### Or install with IPM
 
@@ -158,32 +190,39 @@ do ##class(OpenOrders.Setup.Package).Wait()
 ```
 
 From a clone, use `zpm "load /path/to/open-orders"` in place of `zpm "install open-orders"`; the
-path is one the instance can read, for example a folder copied into the container with `docker cp`.
+path is one the instance can read, for example a folder copied into the container with `docker cp`
+or mounted with `-v /path/to/open-orders:/path/to/open-orders:ro`.
 IPM compiles the classes and copies the files. Then a setup process does what the Docker build
 does:
 
 - fetches and checks the contest dataset;
 - loads it into SC, **replacing the SC data that is there**;
 - runs the review and builds the cubes, KPIs and dashboard;
-- adds the weather feed, the hourly review and the call analysis process (with its Workflow operation
-  and role) to SCO's production.
+- adds the weather feed, the hourly review, the call analysis process (with its Workflow operation
+  and role) and the UBL service and operations (with their folders under `mgr/openorders/ubl`) to
+  SCO's production.
 
 The setup runs in its own process because IPM keeps the locks of an install until the whole
 install ends. `Wait()` prints its log and ends with `Open Orders: ready`. There is no replay
 container next to an IPM install, so the storm week is replayed from the package's own
 `weather-replay` folder.
 
-To verify: `zpm "list"` shows `open-orders 1.0.0`, the web page opens at `/openorders/`,
+On a brand-new SCO container, sign in to the Management Portal once first: the image's `SuperUser`
+must change its password at the first login, and until then the REST API and the checks get `401`.
+The checks sign in as `SuperUser` / `SYS` unless `IRIS_USER` and `IRIS_PASSWORD` say otherwise.
+
+To verify: `zpm "list"` shows `open-orders 1.1.0`, the web page opens at `/openorders/`,
 and the checks above pass when given the instance's address (after the dataset, or first for
-`check_web.py` and `check_calls.py`), for example
+`check_web.py`, `check_calls.py` and `check_ubl.py`), for example
 `python3 tests/check_po_review.py dataset http://localhost:52773`.
 
-To remove it: `zpm "uninstall open-orders"`. It takes out what the setup added to SCO (the weather
-and review items in the production, the call analysis process and the *Open Orders Buyer* Workflow
+To remove it: `zpm "uninstall open-orders"`. It takes out what the setup added to SCO (the weather,
+review and UBL items in the production, the call analysis process and the *Open Orders Buyer* Workflow
 operation and role, the web applications, roles, demo login and reset task, the KPI definitions, the
 dashboard, pivots and colour lists, the cube data, the review's own tables) and puts SCO's *Queue Issue
 Analysis* interval back. It keeps the SCO Issues the review raised and SCO's tables, including any
-purchase order changes from answered calls: undo those first if you want them back.
+purchase order changes from answered calls and supplier documents: undo those first if you want
+them back. The UBL folder keeps the documents written to it.
 
 ### Or host it on Developer Cloud
 
@@ -202,13 +241,15 @@ The init method makes the container safe to put online:
 - SuperUser, _SYSTEM and Admin lose the image's default password.
 - The `demo` login reads SCO through SCO's read-only API role (`SC_SC_API_RO`) and opens the IRIS BI
   dashboard. It changes nothing in SCO except through the Open Orders API: answer a call or undo
-  the answer, review again, fetch the forecast. It cannot delete or edit SCO's data, Issues or KPI definitions, and of
+  the answer, send a sample supplier document or undo it, review again, fetch the forecast. It cannot delete or edit SCO's data, Issues or KPI definitions, and of
   the Management Portal it opens only the dashboards. The sign-in card shows this login, with a
   button that fills it in.
 - The storm week is replayed in process, since there is no replay container next to it, and the
   first forecast runs as soon as the container starts.
 - Every 30 minutes the calls answered more than 30 minutes earlier are undone: their purchase
   order lines are put back and the calls opened again, so the next visitor finds the same desk.
+  What visitors' supplier documents changed is put back the same way, and the shipments they
+  created are deleted.
 
 ## Try it: a morning at the buying desk
 
@@ -226,11 +267,16 @@ The init method makes the container safe to put online:
    it. SCO's process writes the switches, stops and cuts to the purchase orders and closes the
    Issue. **What changed in SCO** lists every field it wrote. **Undo** puts them back and opens the
    call again.
-5. Open **Dock humidity**. The recorded storm week makes the receiving dock damp. The page shows
+5. Open **Messages**. A call you recorded sent its supplier one UBL document per purchase order
+   (the Calls page links to them). Press **Send the sample shipping notice**: Harvest Hollow Nut Co.'s
+   DespatchAdvice goes through SCO's production and becomes an SCO supply shipment, arriving
+   16 Dec, and the review counts it. **View the XML** shows each document as it went over the
+   wire; **Undo** takes the shipment out again.
+6. Open **Dock humidity**. The recorded storm week makes the receiving dock damp. The page shows
    which deliveries arrive into it, which parts on board are over their limit, and the first
    safe hour to receive them.
-6. Open **Show the math** for how each number is worked out and the API calls behind it.
-7. Open **Print**. Pick the sections of the buyer's call sheet and their order, then open the PDF
+7. Open **Show the math** for how each number is worked out and the API calls behind it.
+8. Open **Print**. Pick the sections of the buyer's call sheet and their order, then open the PDF
    for the week's calls: one sheet per supplier, with a box to tick on every line.
 
 ## The four contest tasks
@@ -345,18 +391,69 @@ day by day from the snapshot day to 31 Jan 2027.
 The `POST` calls take `Content-Type: application/json`. For a desk-only login (role `OpenOrdersDesk`, such as `demo`) a second review
 or forecast fetch within 20 seconds answers `429` with `Retry-After`.
 
+## Suppliers in OASIS UBL 2.1
+
+This is the InterSystems Community Idea
+[DP-I-165, "OASIS UBL integration example"](https://ideas.intersystems.com/ideas/DP-I-165): standard
+UBL 2.1 documents flow between the buyer and its suppliers through an Interoperability production,
+SCO's own, and change SCO's data. Sam's call with a supplier used to end on the phone; now the
+supplier gets the change in a document its systems can read, and its answer and shipping notice
+update SCO without anyone typing them in.
+
+| Document | Direction | When | What changes in SCO |
+|---|---|---|---|
+| `OrderChange` | buyer to supplier | a call's decision changes some lines of a purchase order; Undo sends the lines back as they were | nothing more: the decision already changed the lines. The document lists them as SCO now holds them (part, quantity, delivery date, `Cancelled` or `Revised`) |
+| `OrderCancellation` | buyer to supplier | a call's decision cancels every line of a purchase order | nothing more |
+| `OrderResponse` | supplier to buyer | the supplier answers an order: `AP` accepted, `RE` rejected, `CA` accepted with changes | the order's lines become `CONFIRMED` or `REJECTED`; with changes, each line named takes its new quantity, value and delivery date. The review no longer counts rejected lines and uses a line's own delivery date |
+| `DespatchAdvice` | supplier to buyer | the supplier ships | a `SupplyShipment` with its estimated arrival, one `SupplyShipmentLine` per despatch line tied to its purchase order line, and the order `PARTIALSHIP` or `FULLSHIP`. The review counts the shipment |
+
+How it runs (`OpenOrders.UBL`, Embedded Python for the documents):
+
+- **Out.** After the call analysis process (`OpenOrders.BP.CallAnalysis`) has carried out a decision, it
+  sends each document to the operation *Open Orders UBL Out* (`EnsLib.File.OutboundAdapter`), so the
+  call's Visual Trace shows the documents next to the decision. The operation writes them to
+  `mgr/openorders/ubl/out` (or `/data/openorders/ubl/out` when the container has `/data`).
+- **In.** The service *Open Orders UBL In* (`EnsLib.File.InboundAdapter`) picks up every `*.xml` in
+  `mgr/openorders/ubl/in` and moves it to `done`. `POST /api/openorders/v1/ubl` hands a document to the
+  same service. Both go to the operation *Open Orders UBL to SCO*, which checks the document and
+  writes the changes through SCO's Data API.
+- **Checked first.** A document must be UBL 2.1 in its OASIS namespace, addressed to CrunchCo, of a
+  type the desk takes, about a purchase order SCO has with that supplier, and about lines that
+  order has. Otherwise nothing changes, the document is kept as refused with the reason, and the API
+  answers `400`. DTDs and entities are refused before parsing.
+- **Undo.** Every field a document changed is recorded with its old value, like a call's decision.
+  Undo (`POST /ubl/{id}/undo`, or the button on the Messages page) and the online demo's reset put
+  them back and delete the shipments the document created.
+- **Every document is kept** in `OpenOrders.Data.UBLMessage`: direction, type, id, supplier, order,
+  the call that sent it, status, what it did, and the XML.
+
+The two samples in [data/ubl](data/README.md) (a DespatchAdvice from Harvest Hollow Nut Co. and an
+OrderResponse from Cocoa Ridge Chocolatiers, on real open orders of the contest data) are made up for
+this project. `tests/check_ubl.py` validates the samples and every document the desk writes
+against the official OASIS UBL 2.1 XSDs.
+
+| API | Returns |
+|---|---|
+| `GET /api/openorders/v1/ubl?issue=` | the UBL documents in and out, newest first; `issue` keeps the ones a call's decision sent |
+| `GET /api/openorders/v1/ubl/{id}` | one document's XML |
+| `POST /api/openorders/v1/ubl` | takes a supplier's OrderResponse or DespatchAdvice (`Content-Type: application/xml`); `200` with what it did, `400` with the reason it was refused |
+| `POST /api/openorders/v1/ubl/samples/{name}` | sends `despatch-advice` or `order-response` from `data/ubl` as if the supplier had |
+| `POST /api/openorders/v1/ubl/{id}/undo` | puts back what a received document changed in SCO and reviews again |
+
+The `POST` calls need `SC_Data_API:WRITE`; the `demo` login has it inside this API only.
+
 ## Bonus points
 
 | Bonus Title | Proof | Added |
 |---|---|---|
-| Complete the Survey | | |
+| Complete the Survey | Submitted on 16 Dec 2026. | + |
 | Build Your Own Dataset | `data/`: the receiving dock, a humidity limit per part, and the approved substitutes, loaded into SCO's own bill of materials. Made up for this project and labelled as ours; see [data/README.md](data/README.md). Also `weather-replay/`: a recorded storm week (Open-Meteo archive for Harrisburg PA, 16-22 Dec 2025, CC BY 4.0). | + |
 | Docker Container Usage | One `docker compose up -d --build` from a clean clone. The dataset is fetched at a pinned commit and checksum-verified, not committed. | + |
 | IPM Package Deployment | `module.xml`: `zpm "install open-orders"` installs the whole application into SCO's SC namespace: classes, web page, REST API, cubes, KPIs, dashboard, production hosts and the dataset. Tested on a fresh SCO 1.7.3 container with IPM 0.10.11, where every check passes. | + |
-| Online Demo | | |
-| Embedded Python | The projection, review, supplier notice, dock humidity physics, Issue sync, the call options and their write-back, and the call sheet PDF are all `[Language = python]` methods running inside IRIS. | + |
+| Online Demo | [open-orders.developer.iris-cloud.app/openorders/](https://open-orders.developer.iris-cloud.app/openorders/) on InterSystems Developer Cloud, built from this repository's `main`. Sign in as `demo` / `holiday-rush`; visitors' answers are undone every 30 minutes. | + |
+| Embedded Python | The projection, review, supplier notice, dock humidity physics, Issue sync, the call options and their write-back, the UBL documents written and read, and the call sheet PDF are all `[Language = python]` methods running inside IRIS. | + |
 | Business Intelligence Visualization | IRIS BI: six cubes, eight SCO Business KPIs and the dashboard *Inbound Desk*. Tableau: SQL views in the schema `OpenOrders_BI` (supplier shipments with their notice, on-time by notice and the notice each supplier needs, every PO line with its decision, order-by dates, part weeks, substitutes, dock arrivals, buyer calls), read live over JDBC with the driver inside the SCO image, and the Tableau workbook [bi/open-orders.twb](bi/open-orders.twb): pick a supplier, see how much notice it needs and its open lines, decide what to say on the call ([bi/README.md](bi/README.md)). | + |
-| Implement InterSystems Community Idea | [DPI-I-282](https://ideas.intersystems.com/ideas/DPI-I-282), "organize widgets on a list, then print". The Print view lets the buyer pick the call sheet's sections and their order, then builds a PDF to work through on the phone: one sheet per supplier, a box to tick on every line (fpdf2, inside IRIS). | + |
+| Implement InterSystems Community Idea | [DP-I-165](https://ideas.intersystems.com/ideas/DP-I-165), "OASIS UBL integration example". Standard UBL 2.1 documents flow through SCO's Interoperability production and change SCO's data: a call's decision sends the supplier an OrderChange or OrderCancellation per purchase order, and the supplier's OrderResponse and DespatchAdvice (from a folder or `POST /ubl`) update SCO's order lines and create its supply shipments. For Sam, the end of a call reaches the supplier's system, and the answer and shipping notice reach SCO without being typed in. See it on the **Messages** page (**Send the sample shipping notice**), in the call's Visual Trace, and in [Suppliers in OASIS UBL 2.1](#suppliers-in-oasis-ubl-21); every document is checked against the official OASIS schemas by `tests/check_ubl.py`. | + |
 | Find a bug in Supply Chain Orchestrator (first) | [sco-bug-reports#78](https://github.com/intersystems-community/sco-bug-reports/issues/78): when an analysis run fails before its analysis record is loaded (a process missing from the production, or a uid over 50 characters), `RunIssueAnalysisJob`'s `OnError` throws `<UNDEFINED> *issueAnalysisObj` and terminates the process. Found while building the call analysis process. | + |
 | Find a bug in Supply Chain Orchestrator (second) | [sco-bug-reports#80](https://github.com/intersystems-community/sco-bug-reports/issues/80): `GET /billofmaterials` returns the Boolean `isAlternate` as `1`/`0`, while a single GET and the OpenAPI definition use `true`/`false`, and PUT refuses the list's value. Found while reading the approved substitutes, which are alternate BOM rows. | + |
 | First Article on Developer Community | | |
@@ -370,7 +467,8 @@ src/cls/OpenOrders/   ObjectScript and Embedded Python classes
   Buying/             projection, review, supplier notice, buyer calls and their options, hourly review service
   BP/                 the business process SCO's issue analysis runs on every buyer's call
   API/                REST API (/api/openorders/v1) and the web page server
-  Data/               the review's own tables, our own data, weather and dock hours, and every field a decision changed in SCO
+  Data/               the review's own tables, our own data, weather and dock hours, every field a decision or a supplier document changed in SCO, and the UBL documents
+  UBL/                OASIS UBL 2.1 documents with the suppliers: write and read them, the production's file service and operations
   Util/  Orders/      SCO API calls, Issue sync, dates and lookups; sales order status
   Lots/  Humidity/    next-lot picker; dock humidity and Issues
   Weather/            production hosts: poll service, forecast operation, process
@@ -378,7 +476,7 @@ src/cls/OpenOrders/   ObjectScript and Embedded Python classes
   BI/                 SQL views for Tableau (schema OpenOrders_BI)
   Setup/              installer run at image build time, and the IPM entry point
 kpi/  dfi/            Business KPI definitions; IRIS BI pivots and dashboard
-data/                 our own dataset (see data/README.md)
+data/                 our own dataset (see data/README.md), with two sample UBL documents in data/ubl
 weather-replay/       recorded storm week and the small service that replays it
 site/                 the web page's source, a Next.js app; npm run build writes it into web/
 web/                  the built web page, served by IRIS through OpenOrders.API.Site
