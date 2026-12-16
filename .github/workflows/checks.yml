@@ -87,6 +87,17 @@ jobs:
       - name: Calls answered through SCO
         run: python3 tests/check_calls.py
 
+      - name: OASIS UBL 2.1 schemas (cached, checked by SHA-256 in the check)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/open-orders
+          key: ubl-2.1-60b80d76394a8a2a
+
+      - name: UBL with the suppliers
+        run: |
+          python3 -m pip install --quiet xmlschema==4.3.2
+          python3 tests/check_ubl.py
+
 
       - name: Logs on failure
         if: failure()
