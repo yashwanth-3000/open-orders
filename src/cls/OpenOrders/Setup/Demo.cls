@@ -82,7 +82,9 @@ ClassMethod DemoUser() As %Status
     return ##class(Security.Users).Modify(name, .p)
 }
 
-/// Writes the demo login to web/demo.json; the sign-in card shows it when the file is there.
+/// Puts the demo login in web/demo.json, so the sign-in card starts filled in with it. The Docker install
+/// gets the file from docker-compose.yml instead; an install into an existing SCO has none, and the card
+/// asks for the reader's own SCO login.
 ClassMethod Announce(root As %String) As %Status
 {
     set password = $system.Util.GetEnviron("DEMO_PASSWORD")

@@ -14,6 +14,10 @@ services:
       # live: WEATHER_MODE=live uses the Open-Meteo forecast API. WEATHER_URL overrides the address.
       - WEATHER_MODE=${WEATHER_MODE:-replay}
       - WEATHER_URL=${WEATHER_URL:-}
+    volumes:
+      # The desk's sign-in form starts filled in with this local install's login (the image's default
+      # SuperUser / SYS). Only this compose file adds it: the image alone, as hosted online, does not.
+      - ./docker/demo-login.json:/opt/openorders/web/demo.json:ro
     depends_on:
       weather:
         condition: service_healthy
