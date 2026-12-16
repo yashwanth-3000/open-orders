@@ -650,6 +650,18 @@ main:has(#view-calls), main:has(#view-math) { padding-bottom: 0; }
 .note-count { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font: 400 12px/1 var(--mono); letter-spacing: 0; color: var(--ink-3); pointer-events: none; }
 .note-count.near { color: var(--reduce); }
 
+/* ---------------------------------------------------------------- supplier messages (UBL) */
+.panel.ubl-try { margin-top: 40px; display: grid; gap: 10px; max-width: 860px; }
+.ubl-try p { margin: 0; font: 500 16px/24.8px var(--font-sans), sans-serif; letter-spacing: -0.5px; color: var(--ink-2); }
+.ubl-try p.small { font-size: 13px; line-height: 19px; letter-spacing: -0.2px; color: var(--ink-3); }
+.ubl-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ubl-filter { margin: 30px 0 0; }
+.ubl-list { margin-top: 0; }
+.ubl-doc code { font-size: 12px; }
+.ubl-xml { max-height: 420px; overflow: auto; margin: 10px 0 0; background: var(--panel); border: 0.5px solid var(--line); border-radius: 10px; padding: 16px; font: 400 12px/18px var(--mono); letter-spacing: 0; color: var(--ink-2); white-space: pre; }
+.call-outcome .ubl-sent { margin: 0; }
+main:has(#view-messages) { padding-bottom: 0; }
+
 /* ---------------------------------------------------------------- dock */
 .chart-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin: 0 0 20px; }
 .chart-top p { margin: 0; }

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Page not found" };
 
 const PAGES: [string, string][] = [
   ["Review", "/review"], ["Shortages", "/shortages"], ["Suppliers", "/suppliers"], ["Calls", "/calls"],
-  ["Lots", "/lots"], ["Dock humidity", "/dock"], ["Show the math", "/math"], ["Print", "/print"],
+  ["Supplier messages", "/messages"], ["Lots", "/lots"], ["Dock humidity", "/dock"], ["Show the math", "/math"], ["Print", "/print"],
 ];
 
 export default function NotFound() {

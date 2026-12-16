@@ -53,7 +53,7 @@ for name in [""] + DESK:
     page.decode("utf-8")  # raises if a page is not valid UTF-8
     assets.update(a.decode() for a in re.findall(rb'(?:src|href)="(/openorders/_next/static/[^"?]+)', page))
     links.update(l.decode() for l in re.findall(rb'href="(/openorders/(?:[a-z]+/)?)[#"]', page))
-check("the desk has eight pages", len(DESK), 8)
+check("the desk has nine pages", len(DESK), 9)
 check("the tabs and links point at pages that exist", sorted(l for l in links if fetch(l, auth=False)[0] != 200), [])
 
 # Files the pages load: all there, and cached for a year since their names change with their content.
@@ -91,7 +91,8 @@ calls = ["/api/openorders/v1/po-review", "/api/openorders/v1/suppliers", "/api/o
          "/api/openorders/v1/lots/next/PART008?shipDate=2026-12-11&minDays=21&quantity=200",
          "/api/SC/scdata/v1/issues", "/api/SC/scdata/v1/products",
          "/api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=supplier",
-         "/api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=notice"]
+         "/api/openorders/v1/kpi/SupplierOnTimeDelivery?expandDimension=notice",
+         "/api/openorders/v1/ubl", "/api/openorders/v1/ubl/samples/despatch-advice"]
 calls += [f"/api/openorders/v1/kpi/{name}" for name in KPIS]
 bad = [c for c in calls if fetch(c)[0] != 200]
 check(f"API calls the pages make ({len(calls)})", bad, [])

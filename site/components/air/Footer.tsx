@@ -8,10 +8,10 @@ import { DASHBOARD, GITHUB } from "@/components/ui";
 import { RollText } from "./kit";
 import { Mark } from "./marks";
 
-// The first column follows the bar's links in the bar's order; the second lists the desk's eight pages.
+// The first column follows the bar's links in the bar's order; the second lists the desk's nine pages.
 export const DESK: [string, string][] = [
   ["Review", "/review"], ["Calls", "/calls"], ["Shortages", "/shortages"], ["Suppliers", "/suppliers"],
-  ["Dock humidity", "/dock"], ["Lots", "/lots"], ["Show the math", "/math"], ["Print", "/print"],
+  ["Supplier messages", "/messages"], ["Dock humidity", "/dock"], ["Lots", "/lots"], ["Show the math", "/math"], ["Print", "/print"],
 ];
 const COLS: { title: string; links: [string, string, number?][] }[] = [
   { title: "Navigate", links: NAV.map((n) => [n.label, "/#" + n.id]) },

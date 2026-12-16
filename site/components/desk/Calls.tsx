@@ -4,12 +4,13 @@
 // option answers that task; SCO's process writes the agreed changes to the purchase orders and closes
 // the Issue. A decision can be undone: the orders go back as they were and the call opens again.
 
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { OO, isSignedOut, useDesk, useLoad } from "@/lib/desk";
 import { MIDDOT, NDASH, dayName, num, shortName, usd } from "@/lib/format";
 import { LAYOUT } from "@/lib/motion";
-import { DECISIONS, type Call, type CallChange, type CallOption, type Review } from "@/lib/types";
+import { DECISIONS, type Call, type CallChange, type CallOption, type Review, type UBLDoc } from "@/lib/types";
 import { Dec, Hatch, LoadError, Table } from "@/components/ui";
 import { RollText } from "@/components/air/kit";
 import { lineAction, lineNo } from "./Review";
@@ -136,7 +137,21 @@ function Options({ c, name, onChanged }: { c: Call; name: string; onChanged: () 
   );
 }
 
-function Outcome({ c, r, name, onChanged }: { c: Call; r: Review; name: string; onChanged: () => void }) {
+/** What the decision sent the supplier, as UBL documents, with a link to read them. */
+function Sent({ c, since, docs }: { c: Call; since: string; docs: UBLDoc[] }) {
+  // Only this decision's documents: those written once it was taken (times are UTC, as text).
+  const mine = docs.filter((d) => d.issueUid === c.uid && d.direction === "out" && d.createdAt >= since.slice(0, 19));
+  if (!mine.length) return null;
+  const count = (k: string) => mine.filter((d) => d.docType === k).length;
+  const parts = [["OrderChange", "order change"], ["OrderCancellation", "order cancellation"]]
+    .filter(([k]) => count(k)).map(([k, w]) => count(k) + " " + w + (count(k) === 1 ? "" : "s"));
+  return (
+    <p className="muted ubl-sent">Sent to the supplier in OASIS UBL: {parts.join(" and ")}.{" "}
+      <Link href={"/messages/?issue=" + encodeURIComponent(c.uid)}>See the documents</Link></p>
+  );
+}
+
+function Outcome({ c, r, name, docs, onChanged }: { c: Call; r: Review; name: string; docs: UBLDoc[]; onChanged: () => void }) {
   const { api, flash } = useDesk();
   const [busy, setBusy] = useState(false);
   const d = c.decision;
@@ -162,6 +177,7 @@ function Outcome({ c, r, name, onChanged }: { c: Call; r: Review; name: string; 
       <p><b>{d.option}. {d.optionName}.</b> {d.changes.length ? d.changes.length + " change" + (d.changes.length === 1 ? "" : "s") + " written to SCO" : "Nothing in SCO to change"}
         {d.by ? " " + MIDDOT + " " + d.by : ""}{at ? " " + MIDDOT + " " + at : ""}</p>
       {d.comment && <p className="muted"><b>Note:</b> {d.comment}</p>}
+      <Sent c={c} since={d.at} docs={docs} />
       {d.changes.length > 0 && (
         <details><summary>What changed in SCO</summary>
           <Table head={["SCO object", "Field", "Before", "After"]}
@@ -176,7 +192,7 @@ function Outcome({ c, r, name, onChanged }: { c: Call; r: Review; name: string; 
   );
 }
 
-function CallCard({ c, r, onChanged }: { c: Call; r: Review; onChanged: () => void }) {
+function CallCard({ c, r, docs, onChanged }: { c: Call; r: Review; docs: UBLDoc[]; onChanged: () => void }) {
   const closed = c.status === "closed";
   const waiting = c.status === "workflow" && c.analysis?.status === "workflow";
   const name = who(c, r);
@@ -199,7 +215,7 @@ function CallCard({ c, r, onChanged }: { c: Call; r: Review; onChanged: () => vo
       )}
       {waiting && <Options c={c} name={name} onChanged={onChanged} />}
       {!closed && !waiting && <p className="loading-text call-wait">{BUSY.includes(c.status) && c.status !== "open" ? "SCO is carrying out the decision…" : "SCO is pricing the options…"}</p>}
-      {closed && <Outcome c={c} r={r} name={name} onChanged={onChanged} />}
+      {closed && <Outcome c={c} r={r} name={name} docs={docs} onChanged={onChanged} />}
       <Lines c={c} r={r} />
     </motion.div>
   );
@@ -209,9 +225,10 @@ export default function CallsView() {
   const { api, review, countCalls, demo } = useDesk();
   const [again, setAgain] = useState(0);
   const { data, error, reload } = useLoad(async () => {
-    const [calls, r] = await Promise.all([api<Call[]>(OO + "/calls"), review()]);
+    // The UBL documents each decision sent; a desk without them still shows its calls.
+    const [calls, r, docs] = await Promise.all([api<Call[]>(OO + "/calls"), review(), api<UBLDoc[]>(OO + "/ubl").catch(() => [] as UBLDoc[])]);
     countCalls(calls);
-    return { calls, r };
+    return { calls, r, docs };
   }, [again]);
   // While SCO is still pricing a call or carrying out an answer, look again every few seconds.
   const working = !!data?.calls.some((c) => c.status !== "closed" && !(c.status === "workflow" && c.analysis?.status === "workflow"));
@@ -240,7 +257,7 @@ export default function CallsView() {
               <p className="muted small">{about}</p>
               {!list.length && <p className="muted">None.</p>}
               <AnimatePresence initial={false}>
-                {list.map((c) => <CallCard key={c.uid} c={c} r={data.r} onChanged={() => { setAgain((v) => v + 1); }} />)}
+                {list.map((c) => <CallCard key={c.uid} c={c} r={data.r} docs={data.docs} onChanged={() => { setAgain((v) => v + 1); }} />)}
               </AnimatePresence>
             </section>
           );

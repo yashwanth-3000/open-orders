@@ -136,6 +136,13 @@ export interface CallChange { objectType: string; objectId: string; field: strin
 export interface CallDecision { option: string; optionName: string; by: string; at: string; comment: string; reverted: boolean; changes: CallChange[] }
 /** GET /calls: an SCO Issue with SCO's latest analysis of it and the decision taken. */
 export interface Call extends Issue { resolutionType?: string; analysis: CallAnalysis | null; decision: CallDecision | null }
+/** GET /ubl: an OASIS UBL 2.1 document sent to a supplier (out) or received from one (in). */
+export interface UBLDoc {
+  id: number; direction: "in" | "out"; docType: string; docId: string; supplierId: string; supplier: string;
+  purchaseOrderId: string; issueUid: string; status: string; note: string; channel: string; createdAt: string;
+  /** For a received document: how many of its changes to SCO are still in place. */
+  changes: number;
+}
 
 export interface KpiDef {
   label: string;

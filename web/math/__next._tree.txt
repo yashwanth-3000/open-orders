@@ -1,7 +1,7 @@
-:HL["/openorders/_next/static/chunks/1ap4rp26grrwu.css","style"]
+:HL["/openorders/_next/static/chunks/0id8tqpqvf35_.css","style"]
 :HL["/openorders/_next/static/media/inter_latin-s.p.27fa3ydrbgk29.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/openorders/_next/static/media/logo.089ss17i-k8qa.png","image"]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":"math","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(desk)","h":96,"c":"$Q2"}]]
-0:{"b":"FvZRXkCGdHFcX2ze1iBpe","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"nAN36Wz4TElfJc22957U7","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

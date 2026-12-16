@@ -25,7 +25,7 @@ export const Up = ico(<><path d="M12 21V9" /><path d="m7 14 5-5 5 5" /><path d="
 
 export const PAGES: [string, string][] = [
   ["review", "Review"], ["shortages", "Shortages"], ["suppliers", "Suppliers"], ["calls", "Calls"],
-  ["lots", "Lots"], ["dock", "Dock humidity"], ["math", "Show the math"], ["print", "Print"],
+  ["messages", "Messages"], ["lots", "Lots"], ["dock", "Dock humidity"], ["math", "Show the math"], ["print", "Print"],
 ];
 export const DASHBOARD = "/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Open%20Orders/Inbound%20Desk.dashboard";
 export const GITHUB = "https://github.com/yashwanth-3000/open-orders";
@@ -53,7 +53,7 @@ export function Foot({ home = false }: { home?: boolean }) {
           </div>
           <div className="foot-cols">
             <nav aria-label="The desk"><b>The desk</b><ul>{PAGES.slice(0, 4).map(page)}</ul></nav>
-            <nav aria-label="More pages"><b>More</b><ul>{PAGES.slice(4, 8).map(page)}</ul></nav>
+            <nav aria-label="More pages"><b>More</b><ul>{PAGES.slice(4).map(page)}</ul></nav>
             <nav aria-label="Project">
               <b>Project</b>
               <ul>

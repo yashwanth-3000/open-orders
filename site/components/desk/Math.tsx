@@ -9,16 +9,18 @@ import { LoadError } from "@/components/ui";
 import { Loading, PageHead } from "./parts";
 
 // Example values for the parts of a path that change, so a copied command runs as it is.
-const EXAMPLE: Record<string, string> = { "{uid}": "BUY-SUPPLIER-SUP-0001", "{name}": "InboundNotNeeded" };
+const EXAMPLE: Record<string, string> = { "{uid}": "BUY-SUPPLIER-SUP-0001", "{name}": "InboundNotNeeded", "{id}": "1" };
 
 function Call({ call }: { call: string }) {
   const { user } = useDesk();
   const [done, setDone] = useState<"" | "ok" | "no">("");
   const [method, path] = call.split(" ");
   async function copy() {
-    const url = location.origin + path.replace(/\{uid\}|\{name\}/g, (m) => EXAMPLE[m]);
+    const url = location.origin + path.replace(/\{uid\}|\{name\}|\{id\}/g, (m) => EXAMPLE[m]);
     const who = "-u " + (user ? "'" + user.replace(/'/g, "'\\''") + "'" : "<your SCO user>");
-    const cmd = method === "POST"
+    const cmd = method === "POST" && path.endsWith("/ubl")
+      ? "curl " + who + " -X POST -H \"Content-Type: application/xml\" --data-binary @data/ubl/despatch-advice.xml \"" + url + "\""
+      : method === "POST"
       ? "curl " + who + " -X POST -H \"Content-Type: application/json\"" + (path.endsWith("/decide") ? " -d '{\"option\":\"A\",\"comment\":\"Agreed on the phone\"}'" : "") + " \"" + url + "\""
       : "curl " + who + " \"" + url + "\"";
     try { await navigator.clipboard.writeText(cmd); setDone("ok"); }
@@ -40,7 +42,7 @@ function Call({ call }: { call: string }) {
 }
 
 const RIGHTS = "Who may call what. Every GET under " + OO + " needs SC_Data_API:READ, the right to read SCO data; so do SCO's own data reads under " + SCO_DATA +
-  " (issues, products, locations). POST " + OO + "/po-review/refresh and POST " + OO + "/humidity/refresh need SC_Data_API:WRITE; POST " + OO + "/calls/{uid}/decide needs SC_BI_API:WRITE, and POST " + OO + "/calls/{uid}/undo needs SC_BI_API:WRITE and SC_Data_API:WRITE. " +
+  " (issues, products, locations). POST " + OO + "/po-review/refresh and POST " + OO + "/humidity/refresh need SC_Data_API:WRITE; POST " + OO + "/calls/{uid}/decide needs SC_BI_API:WRITE, and POST " + OO + "/calls/{uid}/undo needs SC_BI_API:WRITE and SC_Data_API:WRITE. POST " + OO + "/ubl and its undo need SC_Data_API:WRITE. " +
   "The online demo's login (SCO's read-only role plus the Open Orders desk role) has these, so it can make every Open Orders POST, but not SCO's own: SCO's /api/SC/scbi/v1 " +
   "(its KPI, issue analysis and workflow calls) refuses it with 403, which is why the desk reads KPIs and answers calls through Open Orders. With the desk role, a second refresh within 20 seconds " +
   "answers 429 with Retry-After. The POSTs send Content-Type: application/json.";
@@ -95,6 +97,14 @@ export default function MathView() {
         "or bills of materials, records each changed field, and SCO closes the Issue with the buyer's note. Undo puts every field back and opens the call again, and SCO prices it afresh. " +
         "Reviewing again changes only what has changed, and an Issue closed here stays closed.",
         ["GET " + OO + "/calls", "POST " + OO + "/calls/{uid}/decide", "POST " + OO + "/calls/{uid}/undo", "POST " + OO + "/po-review/refresh"]],
+      ["Supplier messages (OASIS UBL 2.1)", "A decision on a call sends, per purchase order it changed, a UBL OrderCancellation when every line of the order is cancelled in SCO, " +
+        "else an OrderChange with the changed lines as SCO now holds them (part, quantity, delivery date, Cancelled or Revised); Undo sends the lines back as they were. " +
+        "The process hands each document to the production's file operation Open Orders UBL Out. A supplier's OrderResponse (AP accepted, RE rejected, CA accepted with " +
+        "changes) sets its order lines CONFIRMED or REJECTED, with the new quantity, value and delivery date; a DespatchAdvice creates or updates SCO's SupplyShipment and " +
+        "its lines, tied to the order lines, with the estimated arrival, and marks the order PARTIALSHIP or FULLSHIP. Documents come in through the service Open Orders UBL In " +
+        "(a folder, or POST /ubl) and are carried out by the operation Open Orders UBL to SCO. Every change is recorded and can be undone; a document that is not UBL 2.1 or " +
+        "does not fit SCO's orders changes nothing and is kept as refused, with the reason.",
+        ["GET " + OO + "/ubl", "GET " + OO + "/ubl/{id}", "POST " + OO + "/ubl", "POST " + OO + "/ubl/samples/despatch-advice", "POST " + OO + "/ubl/{id}/undo"]],
     ];
   }
   return (
