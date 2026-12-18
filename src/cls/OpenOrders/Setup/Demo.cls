@@ -127,7 +127,7 @@ ClassMethod Schedule() As %Status
 /// check closed itself, whose note starts "No longer needed:" or "No longer at risk:", are left alone: the
 /// next review or forecast manages those. Returns how many it
 /// opened. (SCO's close action records neither who closed an Issue nor closeTime, so the note and
-/// lastUpdatedTime are what tell them apart.) <var>minutes</var> overrides KEEPMINUTES; 0 opens them all now.
+/// lastUpdatedTime are what tell them apart.) Supplier documents older than KEEPMINUTES are deleted from the log. <var>minutes</var> overrides KEEPMINUTES; 0 opens them all now.
 ClassMethod Reset(minutes As %Integer = -1) As %Integer [ Language = python ]
 {
     import iris, json
@@ -155,6 +155,10 @@ ClassMethod Reset(minutes As %Integer = -1) As %Integer [ Language = python ]
         if int(put["status"]) not in (200, 201):
             raise RuntimeError(f"SCO refused PUT /issues/{uid}: {put}")
         opened += 1
+    # Then clear the supplier documents visitors sent or received, so the next visitor's Messages page
+    # starts empty, as the image ships. A document still queued for the file operation is left to go out.
+    iris.sql.exec("DELETE FROM OpenOrders_Data.UBLMessage WHERE status <> 'queued' "
+                  "AND createdAt <= DATEADD('mi', ?, GETUTCDATE())", -keep)
     if restored or opened:
         # Review again: the calls get their options priced from the orders as they were.
         iris.cls("OpenOrders.Buying.Desk").Refresh(120)
