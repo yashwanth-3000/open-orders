@@ -53,7 +53,7 @@ ClassMethod Prepare(spec As %String) As %String [ Language = python ]
                "notes": [s.get("note")] if s.get("note") else [], "orderId": po, "orderIssueDate": str(placed or "")[:10] or None,
                "buyer": buyer, "supplier": {"id": supplier, "name": lookup.SupplierName(supplier)}}
         if cancelled:
-            doc["cancellationNote"] = "; ".join(dict.fromkeys(why[u] for u in changed if why.get(u)))[:1000] or "Order cancelled by the buyer."
+            doc["cancellationNote"] = " ".join(dict.fromkeys(why[u].rstrip(".;") + "." for u in changed if why.get(u)))[:1000] or "Order cancelled by the buyer."
         else:
             doc["sequence"] = int(changes) + 1
             doc["lines"] = [{"id": l[1], "status": "Cancelled" if (l[4] or "").upper() == "CANCELLED" else "Revised",
