@@ -200,7 +200,7 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
               f"Every open purchase order line checked against what the baskets need up to {till} {horizon.year}. "
               f"{usd(unneeded)} of the value still to come is not needed by then. Stop {num(s['decisions'].get('Stop', 0))} "
               f"lines worth {usd(s['stopValue'])}, and switch {num(s['decisions'].get('Switch', 0))} others to the parts "
-              f"that run short. {sum(1 for c in calls if c['status'] == 'open')} of {len(calls)} supplier calls are open in SCO.")
+              f"that run short. {sum(1 for c in calls if c['status'] != 'closed')} of {len(calls)} supplier calls are open in SCO.")
         tiles = [("Value still to come on open purchase orders", usd(open_value), MUTED),
                  (f"Not needed by {till}", usd(unneeded), COLOUR["Reduce"]),
                  ("To stop", usd(s["stopValue"]), COLOUR["Stop"])]
@@ -242,7 +242,7 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
         notice = {x["supplierId"]: x for x in n["suppliers"]}
         order = {"Switch": 0, "Stop": 1, "Reduce": 2, "Ask": 3}
         heads = {"Switch": "Switch to a short part", "Stop": "Stop", "Reduce": "Reduce", "Ask": "Ask about"}
-        found = sorted(issues("BUY-SUPPLIER-"), key=lambda i: (i["status"] != "open", i["severity"], i["urgency"], i["uid"]))
+        found = sorted(issues("BUY-SUPPLIER-"), key=lambda i: (i["status"] == "closed", i["severity"], i["urgency"], i["uid"]))
         if not found:
             pdf.add_page()
             title("Supplier calls")
@@ -254,7 +254,8 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
                           key=lambda l: (order.get(l["decision"], 9), l["requestShipDate"] or "", l["purchaseOrderLineId"]))
             who = mine[0]["supplier"] if mine else notice.get(sup, {}).get("supplier", sup)
             ns = notice.get(sup)
-            done = i["status"] != "open"
+            # A call waiting for the buyer's answer is in SCO's workflow: still open, not done.
+            done = i["status"] == "closed"
             pdf.running = ""
             pdf.add_page()
             pdf.running, pdf.running_from = f"Call {who}", pdf.page_no()
@@ -398,7 +399,7 @@ ClassMethod Build(sections As %String) As %String [ Language = python ]
                 "\n".join(f"{l['name']} ({num(l['quantity'])}, limit {l['maxHumidity']}%): {l['effect']}"
                           for l in x["load"] if l.get("aboveLimit")),
                 num(x["unitsAtRisk"]), hour(x["safeFrom"]) if x.get("safeFrom") else "No safe hour in the forecast",
-                (x["issue"]["status"] if x["issue"]["status"] == "open" else "done") if x.get("issue") else "-"]
+                ("done" if x["issue"]["status"] == "closed" else "open") if x.get("issue") else "-"]
                for x in risk],
               align=("CENTER", "LEFT", "LEFT", "RIGHT", "LEFT", "RIGHT", "LEFT", "LEFT"),
               empty="No delivery in the forecast window would wait on a damp dock.")
