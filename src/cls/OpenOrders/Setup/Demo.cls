@@ -41,7 +41,13 @@ ClassMethod Run(root As %String = "/opt/openorders") As %Status
             $$$ThrowOnError(service.ProcessInput(##class(Ens.StringContainer).%New()))
         }
         $$$ThrowOnError(..Schedule())
-        write !, "Online demo ready; reset: ", ..Reset(), !
+        // The reset only tidies up after earlier visitors: if it fails, the demo still starts and the
+        // error goes to the console log; the scheduled task tries again in 30 minutes.
+        try {
+            write !, "Online demo ready; reset: ", ..Reset(), !
+        } catch resetErr {
+            do ##class(%SYS.System).WriteToConsoleLog("Open Orders demo reset failed: "_resetErr.DisplayString(), 0, 1)
+        }
     } catch ex {
         set sc = ex.AsStatus()
     }
@@ -157,8 +163,14 @@ ClassMethod Reset(minutes As %Integer = -1) As %Integer [ Language = python ]
         opened += 1
     # Then clear the supplier documents visitors sent or received, so the next visitor's Messages page
     # starts empty, as the image ships. A document still queued for the file operation is left to go out.
-    iris.sql.exec("DELETE FROM OpenOrders_Data.UBLMessage WHERE status <> 'queued' "
-                  "AND createdAt <= DATEADD('mi', ?, GETUTCDATE())", -keep)
+    try:
+        iris.sql.exec("DELETE FROM OpenOrders_Data.UBLMessage WHERE status <> 'queued' "
+                      "AND createdAt <= DATEADD('mi', ?, GETUTCDATE())", -keep)
+    except Exception as e:
+        # Clearing the log is housekeeping: the calls above are what the next visitor needs.
+        iris.cls("%SYS.System").WriteToConsoleLog(
+            "Open Orders demo reset could not clear old supplier documents: "
+            + repr(e) + " " + str(getattr(e, "sqlcode", "")) + " " + str(getattr(e, "message", "")), 0, 1)
     if restored or opened:
         # Review again: the calls get their options priced from the orders as they were.
         iris.cls("OpenOrders.Buying.Desk").Refresh(120)
