@@ -530,7 +530,7 @@ The `POST` calls need `SC_Data_API:WRITE`; the `demo` login has it inside this A
 | Find a bug in Supply Chain Orchestrator (first) | [sco-bug-reports#78](https://github.com/intersystems-community/sco-bug-reports/issues/78): when an analysis run fails before its analysis record is loaded (a process missing from the production, or a uid over 50 characters), `RunIssueAnalysisJob`'s `OnError` throws `<UNDEFINED> *issueAnalysisObj` and terminates the process. Found while building the call analysis process. | + |
 | Find a bug in Supply Chain Orchestrator (second) | [sco-bug-reports#80](https://github.com/intersystems-community/sco-bug-reports/issues/80): `GET /billofmaterials` returns the Boolean `isAlternate` as `1`/`0`, while a single GET and the OpenAPI definition use `true`/`false`, and PUT refuses the list's value. Found while reading the approved substitutes, which are alternate BOM rows. | + |
 | First Article on Developer Community | [From a buyer's phone call to a changed purchase order in InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/buyers-phone-call-changed-purchase-order-intersystems-supply-chain-orchestrator) | + |
-| Second Article On DC | | |
+| Second Article On DC | [Do we still need this? Reviewing every open purchase order in InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/do-we-still-need-reviewing-every-open-purchase-order-intersystems-supply-chain-orchestrator) | + |
 | Video | [Open Orders: a Christmas buying desk on InterSystems Supply Chain Orchestrator](https://youtu.be/hCnam9XJ9j8) (4:52): Jordan the buyer's story, from too much on order that nobody needs and two parts about to run short to the right call on every line before January. | + |
 
 ## Project layout
