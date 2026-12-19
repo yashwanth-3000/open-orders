@@ -558,7 +558,7 @@ site/                 the web page's source, a Next.js app; npm run build writes
 web/                  the built web page, served by IRIS through OpenOrders.API.Site
 bi/                   the Tableau workbook and how to connect it
 docs/images/          the logo and the screenshots in this README
-tests/                checks against the raw CSV files
+tests/                the 8 checks: numbers against the raw CSV files, the buyer's calls, the web page, UBL documents
 ```
 
 </details>
